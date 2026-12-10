@@ -85,12 +85,16 @@ pub enum Card {
 pub fn deck(report: &Report) -> Vec<Card> {
     let mut deck = vec![Card::Intro];
     if let Some(shell) = &report.shell {
-        shell_deck(shell, report.year, &mut deck);
+        shell_deck(shell, &mut deck);
+    }
+    // Whether there are notes doesn't depend on the time zone they're shown in.
+    if !notes(report, &TimeZone::UTC).is_empty() {
+        deck.push(Card::Notes);
     }
     deck
 }
 
-fn shell_deck(report: &ShellReport, year: i16, deck: &mut Vec<Card>) {
+fn shell_deck(report: &ShellReport, deck: &mut Vec<Card>) {
     if report.totals.commands > 0 {
         if !report.top_programs.is_empty() {
             deck.extend([Card::NumberOne, Card::TopCommands]);
@@ -115,9 +119,6 @@ fn shell_deck(report: &ShellReport, year: i16, deck: &mut Vec<Card>) {
             deck.push(Card::Personality);
         }
         deck.push(Card::Outro);
-    }
-    if !notes(report, year).is_empty() {
-        deck.push(Card::Notes);
     }
 }
 
@@ -165,7 +166,7 @@ impl Card {
             Card::NewThisYear => shell(extras::new_this_year),
             Card::Personality => shell(summary::personality),
             Card::Outro => shell(summary::outro),
-            Card::Notes => shell(summary::notes_card),
+            Card::Notes => summary::notes_card(report, width, ctx),
         };
         lines
             .into_iter()

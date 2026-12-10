@@ -1,11 +1,13 @@
 //! Cards that frame the recap: the intro, your personality, the outro, and notes.
 
+use jiff::tz::TimeZone;
 use ratatui::style::Modifier;
 use ratatui::text::{Line, Span};
 
 use super::{Ctx, truncate, wrap};
+use crate::agents::AgentReport;
 use crate::render::banner::{self, gradient};
-use crate::render::thousands;
+use crate::render::{compact, dollars, thousands};
 use crate::stats::{Report, ShellReport};
 
 pub(super) fn intro(report: &Report, width: usize, ctx: &Ctx) -> Vec<Line<'static>> {
@@ -36,23 +38,10 @@ pub(super) fn intro(report: &Report, width: usize, ctx: &Ctx) -> Vec<Line<'stati
     }
 
     if let Some(agents) = &report.agents {
-        let sessions: usize = agents.sources.iter().map(|s| s.sessions).sum();
         if report.shell.is_some() {
             lines.push(Line::default());
         }
-        lines.push(Line::from(vec![
-            Span::styled(
-                thousands(ctx.tween(sessions)),
-                ctx.strong(ctx.theme.accent2),
-            ),
-            Span::styled(
-                format!(
-                    " coding-agent session{}",
-                    if sessions == 1 { "" } else { "s" }
-                ),
-                ctx.text(),
-            ),
-        ]));
+        lines.extend(agent_totals(agents, ctx));
         rows.extend(agents.sources.iter().map(|s| {
             (
                 s.agent.name().to_string(),
@@ -70,6 +59,56 @@ pub(super) fn intro(report: &Report, width: usize, ctx: &Ctx) -> Vec<Line<'stati
     for (name, path, amount) in rows {
         let text = format!("{name:<name_width$}  {path}  {amount}");
         lines.push(Line::styled(truncate(&text, width, ctx.glyphs), ctx.dim()));
+    }
+    lines
+}
+
+/// Sessions and prompts; tokens and what they'd cost.
+fn agent_totals(agents: &AgentReport, ctx: &Ctx) -> Vec<Line<'static>> {
+    let separator = || Span::styled(ctx.glyphs.separator.to_string(), ctx.dim());
+    let plural = |n: usize| if n == 1 { "" } else { "s" };
+    let mut first = vec![
+        Span::styled(
+            thousands(ctx.tween(agents.sessions)),
+            ctx.strong(ctx.theme.accent2),
+        ),
+        Span::styled(
+            format!(" coding-agent session{}", plural(agents.sessions)),
+            ctx.text(),
+        ),
+    ];
+    if agents.prompts.prompts > 0 {
+        first.extend([
+            separator(),
+            Span::styled(
+                thousands(ctx.tween(agents.prompts.prompts)),
+                ctx.strong(ctx.theme.accent2),
+            ),
+            Span::styled(
+                format!(" prompt{}", plural(agents.prompts.prompts)),
+                ctx.text(),
+            ),
+        ]);
+    }
+    let mut lines = vec![Line::from(first)];
+    let tokens = agents.tokens.total();
+    if tokens > 0 {
+        let mut second = vec![
+            Span::styled(
+                compact(ctx.tween(tokens as usize) as u64),
+                ctx.strong(ctx.theme.cool),
+            ),
+            Span::styled(" tokens", ctx.text()),
+        ];
+        if agents.cost.usd > 0.0 {
+            let cents = ctx.tween((agents.cost.usd * 100.0).round() as usize);
+            second.extend([
+                separator(),
+                Span::styled(dollars(cents as f64 / 100.0), ctx.strong(ctx.theme.accent)),
+                Span::styled(" at API list prices", ctx.text()),
+            ]);
+        }
+        lines.push(Line::from(second));
     }
     lines
 }
@@ -243,7 +282,89 @@ fn count(n: usize, one: &str, many: &str) -> String {
 }
 
 /// Explanations of anything that was left out or estimated.
-pub fn notes(report: &ShellReport, year: i16) -> Vec<String> {
+/// Fine print for the Notes card: how the numbers were counted and what they leave out.
+/// Dates are shown in `tz`.
+pub fn notes(report: &Report, tz: &TimeZone) -> Vec<String> {
+    let mut notes = report
+        .shell
+        .as_ref()
+        .map(|shell| shell_notes(shell, report.year))
+        .unwrap_or_default();
+    if let Some(agents) = &report.agents {
+        notes.extend(agent_notes(agents, report.year, tz));
+    }
+    notes
+}
+
+fn agent_notes(agents: &AgentReport, year: i16, tz: &TimeZone) -> Vec<String> {
+    let mut notes = Vec::new();
+    if let Some(r) = &agents.retention {
+        let deletes = if r.configured {
+            format!(
+                "{} is set to delete its transcripts after {} days (cleanupPeriodDays in {})",
+                r.agent.name(),
+                r.keep_days,
+                r.settings
+            )
+        } else {
+            format!(
+                "{} deletes its transcripts after {} days",
+                r.agent.name(),
+                r.keep_days
+            )
+        };
+        let left = match r.earliest {
+            Some(t) => format!(
+                "so its numbers start on {}",
+                t.to_zoned_datetime(tz.clone()).strftime("%b %-d")
+            ),
+            None => format!("so none from {year} are left"),
+        };
+        let fix = if r.configured {
+            "Set it to 400 to keep a whole year.".to_string()
+        } else {
+            format!(
+                "To keep a whole year next time, add \"cleanupPeriodDays\": 400 to {}.",
+                r.settings
+            )
+        };
+        notes.push(format!("{deletes}, {left}. {fix}"));
+    }
+    if agents.cost.usd > 0.0 {
+        let as_of = agents
+            .cost
+            .as_of
+            .parse::<jiff::civil::Date>()
+            .map(|d| d.strftime("%b %-d, %Y").to_string())
+            .unwrap_or_else(|_| agents.cost.as_of.clone());
+        notes.push(format!(
+            "Dollar amounts are what the tokens would cost at Anthropic's API list prices as of {as_of}. Subscriptions and discounts aren't taken into account."
+        ));
+    }
+    if agents.cost.unpriced_responses > 0 {
+        notes.push(format!(
+            "{} from models without a listed price: their tokens are counted, their cost isn't.",
+            count(
+                agents.cost.unpriced_responses,
+                "response came",
+                "responses came"
+            )
+        ));
+    }
+    if agents.cost.standard_speed_responses > 0 {
+        notes.push(format!(
+            "{} priced at the standard rate, for lack of a listed fast-mode price.",
+            count(
+                agents.cost.standard_speed_responses,
+                "fast-mode response is",
+                "fast-mode responses are"
+            )
+        ));
+    }
+    notes
+}
+
+fn shell_notes(report: &ShellReport, year: i16) -> Vec<String> {
     let q = &report.data_quality;
     let mut notes = Vec::new();
     if q.undated_included > 0 {
@@ -285,9 +406,9 @@ pub fn notes(report: &ShellReport, year: i16) -> Vec<String> {
     notes
 }
 
-pub(super) fn notes_card(report: &ShellReport, width: usize, ctx: &Ctx) -> Vec<Line<'static>> {
+pub(super) fn notes_card(report: &Report, width: usize, ctx: &Ctx) -> Vec<Line<'static>> {
     let bullet = if ctx.glyphs.ascii { "- " } else { "· " };
-    notes(report, ctx.year)
+    notes(report, ctx.tz)
         .iter()
         .flat_map(|note| {
             wrap(note, width.saturating_sub(2))

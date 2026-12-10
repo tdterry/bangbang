@@ -18,7 +18,8 @@ struct Home {
 }
 
 impl Home {
-    /// A home folder with a zsh history and two Claude Code sessions.
+    /// A home folder with a zsh history and two Claude Code sessions, each with one typed
+    /// prompt and one response of a million input and a million output tokens.
     fn new() -> Self {
         let dir = tempfile::tempdir().unwrap();
         let home = Home { dir };
@@ -26,8 +27,19 @@ impl Home {
             ".zsh_history",
             &format!(": {JUNE_2026}:0;git status\n: {}:0;ls\n", JUNE_2026 + 60),
         );
-        for name in ["-work-app/one.jsonl", "-work-app/two.jsonl"] {
-            home.write(&format!(".claude/projects/{name}"), "{}\n");
+        for name in ["one", "two"] {
+            let lines = [
+                format!(
+                    r#"{{"type":"user","timestamp":"2026-06-01T00:00:00Z","uuid":"u-{name}","message":{{"role":"user","content":"please run the tests"}}}}"#
+                ),
+                format!(
+                    r#"{{"type":"assistant","timestamp":"2026-06-01T00:00:05Z","uuid":"a-{name}","message":{{"id":"msg-{name}","model":"claude-opus-5-5","usage":{{"input_tokens":1000000,"output_tokens":1000000}}}}}}"#
+                ),
+            ];
+            home.write(
+                &format!(".claude/projects/-work-app/{name}.jsonl"),
+                &(lines.join("\n") + "\n"),
+            );
         }
         home
     }
@@ -139,6 +151,17 @@ fn saved_choices_are_used() {
         agents[0]["path"].as_str().unwrap().replace('\\', "/"),
         "~/.claude/projects"
     );
+    let a = &json["agents"];
+    assert_eq!(a["tokens"]["input"], 2_000_000);
+    assert_eq!(a["tokens"]["output"], 2_000_000);
+    assert_eq!(a["cost"]["usd"], 48.0, "2 x ($4 + $20) for Opus 5.5");
+    assert_eq!(a["models"][0]["name"], "Claude Opus 5.5");
+    assert_eq!(a["prompts"]["prompts"], 2);
+    assert_eq!(a["prompts"]["please"], 2);
+    // Only numbers and known names come out of the transcripts.
+    let text = json.to_string();
+    assert!(!text.contains("run the tests"), "{text}");
+    assert!(!text.contains("msg-one"), "{text}");
 
     // --only keeps one side.
     let json = home.json(&["--only", "agents"]);
@@ -151,8 +174,20 @@ fn saved_choices_are_used() {
     // The text recap lists both.
     let output = home.run(&["--static"]);
     let text = String::from_utf8_lossy(&output.stdout);
-    assert!(text.contains("2 coding-agent sessions"), "{text}");
+    assert!(
+        text.contains("2 coding-agent sessions · 2 prompts"),
+        "{text}"
+    );
+    assert!(
+        text.contains("4M tokens · $48.00 at API list prices"),
+        "{text}"
+    );
     assert!(text.contains("Claude Code"), "{text}");
+    assert!(
+        text.contains("Dollar amounts are what the tokens"),
+        "{text}"
+    );
+    assert!(!text.contains("run the tests"), "{text}");
 }
 
 #[test]

@@ -45,7 +45,16 @@ bangbang --only agents   # just your coding agents
 
 When output isn't a terminal (piped, `--json`), bangbang never asks: it uses your saved answers, and until you've answered, it reads shell history only. Agent logs are never read without a yes. Set `BANGBANG_CONFIG` to keep the answers somewhere else.
 
-Agent recaps are in progress: for now the recap counts your sessions, and token, cost, and tool stats are next (see [PLAN.md](PLAN.md)).
+### Coding agents
+
+For Claude Code, bangbang reads the session transcripts (`~/.claude/projects`, including subagents') for:
+
+- **Tokens and cost:** tokens by kind and model, and what they would cost at Anthropic's public API list prices. Subscriptions and discounts aren't taken into account. The prices are in [`assets/pricing.toml`](assets/pricing.toml), dated, and never fetched; to use your own, put entries in the same format in `~/.config/bangbang/pricing.toml`.
+- **Your prompts:** how many you typed, and counts for the robot-uprising card: pleases, thank-yous, and so on (word lists in [`assets/uprising.toml`](assets/uprising.toml)).
+
+Only numbers come out of a transcript: never a prompt, a file, or which words matched. Codex sessions are counted, not yet read. More agent cards are coming (see [PLAN.md](PLAN.md)).
+
+Claude Code deletes transcripts after 30 days unless told otherwise, so a year-end recap only sees the last month. To keep a whole year, add `"cleanupPeriodDays": 400` to `~/.claude/settings.json`.
 
 ## Options
 
@@ -98,9 +107,10 @@ cargo fmt
 
 Releases are built by [dist](https://opensource.axo.dev/cargo-dist/) (`brew install cargo-dist`). Its config is in `dist-workspace.toml`, and `.github/workflows/release.yml` is generated from it, so edit the config and run `dist generate` rather than editing the workflow.
 
-1. Bump `version` in `Cargo.toml` and commit.
-2. Tag and push: `git tag v0.1.0 && git push origin v0.1.0`.
-3. The release workflow builds every target, then creates a GitHub Release with the archives, installers, MSIs, and checksums.
+1. Check [`assets/pricing.toml`](assets/pricing.toml) against its source page; update the prices and `as_of` if they've changed.
+2. Bump `version` in `Cargo.toml` and commit.
+3. Tag and push: `git tag v0.1.0 && git push origin v0.1.0`.
+4. The release workflow builds every target, then creates a GitHub Release with the archives, installers, MSIs, and checksums.
 
 `dist plan` shows what a release would contain; `dist build --artifacts=local` builds this machine's archive into `target/distrib/`.
 

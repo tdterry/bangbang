@@ -6,6 +6,7 @@ use clap::{Parser, Subcommand};
 use jiff::ZonedDateTime;
 use jiff::tz::TimeZone;
 
+use bangbang::agents::pricing::Pricing;
 use bangbang::agents::{self, AgentLog};
 use bangbang::aliases::Aliases;
 use bangbang::config::{self, Config};
@@ -131,10 +132,26 @@ fn main() -> Result<()> {
             },
         ))
     };
-    let agents = (!agent_logs.is_empty()).then(|| {
+    let agents = if agent_logs.is_empty() {
+        None
+    } else {
+        // Prices can be overridden next to the config file.
+        let pricing = match config::path(&locations, |key| std::env::var_os(key)) {
+            Some(path) => Pricing::with_overrides(&path.with_file_name("pricing.toml"))?,
+            None => Pricing::embedded(),
+        };
         let logs: Vec<&AgentLog> = agent_logs.iter().collect();
-        agents::build(&logs, year, &tz, home.as_deref())
-    });
+        Some(agents::build(
+            &logs,
+            &agents::Options {
+                year,
+                tz: tz.clone(),
+                home: home.as_deref(),
+                pricing: &pricing,
+                now: jiff::Timestamp::now(),
+            },
+        ))
+    };
     let report = Report {
         year,
         shell,

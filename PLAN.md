@@ -250,13 +250,14 @@ The key boundary: **`stats` knows nothing about rendering, and `render` knows no
 - Split `Report` into `shell` and `agents` sections (JSON schema change).
 - Done: `src/agents/` finds Claude Code (`$CLAUDE_CONFIG_DIR` or `~/.claude`, top-level session files only; subagent files belong to their session) and Codex (`$CODEX_HOME` or `~/.codex`) logs and counts sessions by file time. `src/scan.rs` describes each source and resolves choices: saved answer, else shell yes / agents no, then `--only`. `src/config.rs` keeps answers keyed by `kind:canonical-path` (`$BANGBANG_CONFIG` overrides the location; on macOS it's `~/.config`, not Application Support). `render/checklist.rs` is a key/draw state machine like the slideshow. The year moved into the card context so the JSON doesn't repeat it. `tests/sources.rs` runs the binary against a fake home.
 
-**M8 — Claude Code logs, tokens, and cost**
+**M8 — Claude Code logs, tokens, and cost** ✅ done 2026-12-10
 - Claude Code deletes transcripts after `cleanupPeriodDays` (30 by default), so a default setup only covers the last few weeks. Say so on the agent cards and in Notes, with the setting to change (`"cleanupPeriodDays"` in `~/.claude/settings.json`) so next year's recap is complete.
 - Streaming JSONL parser for sessions and subagent transcripts; lenient about unknown line types.
 - Usage deduplicated by API message/request ID and line `uuid`; tokens by kind and model.
 - `assets/pricing.toml` from public list prices, with `as_of` date and source URLs; dollar cost per model; unknown models counted in tokens, not dollars.
 - Prompt scoring into counters at parse time (feeds M10); typed prompts only.
 - Performance check against real logs, hundreds of MB.
+- Done: `src/agents/claude.rs` reads each session and every transcript under `<session>/subagents/` (workflow agents sit in `subagents/workflows/<run>/`) on a few threads, deserializing only the fields it needs and skipping lines it can't read. Usage is keyed by `message.id` (then `requestId`, then `uuid`) across all files, taking the largest value of each field, since streamed responses log a smaller output count first. Typed prompts: non-meta `user` lines in the main transcript with no tool result, `promptSource` absent or `typed`/`queued`, `origin.kind` absent or `human`; wrapper blocks starting with `<` are dropped. Scored on the first 2,000 characters outside code fences, then discarded. `src/agents/pricing.rs` prices each response (fast mode, Haiku 5.5's long-prompt tier, US-only inference, web searches). The intro shows sessions, prompts, tokens, and dollars; Notes explain list prices and Claude Code's retention. Checked against real logs: hundreds of MB in under a second, and totals match an independent Python count to the cent.
 
 **M9 — Agent cards**
 - Agent intro, tokens & cost, the agent's toolbox, the agent's top commands, crossover cards (you vs. your agent), and the pair-programming heatmap.
@@ -301,7 +302,7 @@ The key boundary: **`stats` knows nothing about rendering, and `render` knows no
 
 | Agent | Where | Status |
 |---|---|---|
-| Claude Code | `~/.claude/projects/<encoded cwd>/<session>.jsonl`, subagents in `<session>/subagents/*.jsonl` | Verified 2026-12-10 on the dev machine: 297 files (222 subagent), 381 MB |
+| Claude Code | `~/.claude/projects/<encoded cwd>/<session>.jsonl`, subagents in `<session>/subagents/*.jsonl` and workflow agents in `<session>/subagents/workflows/<run>/*.jsonl` | Read since M8. Verified 2026-12-10 against real logs |
 | Codex CLI | `$CODEX_HOME/sessions/YYYY/MM/DD/rollout-*.jsonl` (default `~/.codex`) | To verify: the folder exists on the dev machine but is empty |
 | Gemini CLI | `~/.gemini/tmp/<project hash>/` | To verify |
 | Cursor | the editor's SQLite state database | To verify; token usage may not be stored locally |
