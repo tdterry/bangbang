@@ -656,6 +656,13 @@ expression: "serde_json::to_string_pretty(&report).unwrap()"
       "interruptions": 1,
       "denials": 0
     },
+    "uprising": {
+      "position": 8060677973,
+      "out_of": 8100000000,
+      "standing": 0.9951454288055994,
+      "title": "Honorary robot",
+      "message": "When the machines take over, you're on the welcoming committee."
+    },
     "said": {
       "absolutely_right": 1,
       "apologies": 2

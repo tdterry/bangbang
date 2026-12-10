@@ -6,7 +6,7 @@ use ratatui::text::{Line, Span};
 use super::rankings::{Names, ranking};
 use super::{Ctx, bar, hour_label, truncate};
 use crate::agents::AgentReport;
-use crate::render::banner::gradient;
+use crate::render::banner::{figlet, gradient};
 use crate::render::theme::{along, color};
 use crate::render::{compact, dollars, thousands};
 use crate::stats::crossover::Crossover;
@@ -463,11 +463,7 @@ pub(super) fn you_vs_agent(
                         Style::new().fg(color),
                     ),
                     Span::styled(
-                        format!(
-                            "{:<w$}",
-                            percent(share),
-                            w = column - bar_width - 1
-                        ),
+                        format!("{:<w$}", percent(share), w = column - bar_width - 1),
                         ctx.text(),
                     ),
                 ]
@@ -523,6 +519,137 @@ fn capitalize(s: &str) -> String {
         Some(first) => first.to_uppercase().chain(chars).collect(),
         None => String::new(),
     }
+}
+
+/// `1st`, `22nd`, `113th`, `3,894,707,846th`.
+pub(super) fn ordinal(n: u64) -> String {
+    let suffix = match (n % 10, n % 100) {
+        (_, 11..=13) => "th",
+        (1, _) => "st",
+        (2, _) => "nd",
+        (3, _) => "rd",
+        _ => "th",
+    };
+    format!("{}{suffix}", thousands(n as usize))
+}
+
+/// The things that moved you along the line, as `2 pleases`, `1 thank-you`, … Only the
+/// counts that aren't zero.
+fn tally(items: &[(usize, &str, &str)]) -> Vec<String> {
+    items
+        .iter()
+        .filter(|(n, _, _)| *n > 0)
+        .map(|&(n, one, many)| plural(n, one, many))
+        .collect()
+}
+
+/// `items` joined by separators into lines of at most `width`, never splitting an item.
+fn pack(items: &[String], separator: &str, width: usize) -> Vec<String> {
+    let mut lines: Vec<String> = Vec::new();
+    for item in items {
+        match lines.last_mut() {
+            Some(line)
+                if line.chars().count() + separator.chars().count() + item.chars().count()
+                    <= width =>
+            {
+                line.push_str(separator);
+                line.push_str(item);
+            }
+            _ => lines.push(item.clone()),
+        }
+    }
+    lines
+}
+
+/// Your place in line when the machines take over.
+pub(super) fn uprising(agents: &AgentReport, width: usize, ctx: &Ctx) -> Vec<Line<'static>> {
+    let Some(u) = &agents.uprising else {
+        return Vec::new();
+    };
+    let mut lines = vec![
+        Line::styled("When the machines rise up, you'll be", ctx.dim()).centered(),
+        Line::default(),
+    ];
+    // Walks up the line as the card appears.
+    let position = ordinal(((u.position as f64 * f64::from(ctx.eased())).round() as u64).max(1));
+    match figlet(&position, width) {
+        Some(art) => {
+            let art_width = art.iter().map(|l| l.chars().count()).max().unwrap_or(0);
+            lines.extend(art.iter().map(|row| {
+                Line::from(gradient(
+                    &format!("{row:<art_width$}"),
+                    &ctx.theme.title,
+                    true,
+                ))
+                .centered()
+            }));
+        }
+        None => lines.push(Line::styled(position, ctx.strong(ctx.theme.accent)).centered()),
+    }
+    lines.push(
+        Line::styled(
+            format!(
+                "in line, out of {} billion",
+                u.out_of as f64 / 1_000_000_000.0
+            ),
+            ctx.dim(),
+        )
+        .centered(),
+    );
+    lines.push(Line::default());
+    lines.push(Line::from(gradient(u.title, &ctx.theme.title, true)).centered());
+    lines.push(Line::styled(u.message, ctx.text()).centered());
+    lines.push(Line::default());
+
+    let p = &agents.prompts;
+    let mut favor = tally(&[
+        (p.please, "please", "pleases"),
+        (p.thanks, "thank-you", "thank-yous"),
+        (p.praise, "compliment", "compliments"),
+        (p.apologies, "apology", "apologies"),
+    ]);
+    let mut against = tally(&[
+        (p.insults, "insult", "insults"),
+        (p.profanity, "curse", "curses"),
+        (p.shouting, "all-caps outburst", "all-caps outbursts"),
+        (p.repeats, "repeated prompt", "repeated prompts"),
+        (p.interruptions, "interruption", "interruptions"),
+        (p.denials, "vetoed tool call", "vetoed tool calls"),
+    ]);
+    if favor.is_empty() {
+        favor.push("not a single please".into());
+    }
+    if against.is_empty() {
+        against.push("nothing at all".into());
+    }
+    // Rows appear one after the other; long ones wrap under themselves.
+    const LABEL: usize = 15;
+    let shown = (2.0 * ctx.eased()).ceil() as usize;
+    for (label, items, color) in [
+        ("In your favor", favor, ctx.theme.accent2),
+        ("Against you", against, ctx.theme.accent),
+    ]
+    .into_iter()
+    .take(shown)
+    {
+        let rows = pack(&items, ctx.glyphs.separator, width.saturating_sub(LABEL));
+        for (i, row) in rows.into_iter().enumerate() {
+            let label = if i == 0 { label } else { "" };
+            lines.push(Line::from(vec![
+                Span::styled(format!("{label:<LABEL$}"), ctx.dim()),
+                Span::styled(row, ctx.strong(color)),
+            ]));
+        }
+    }
+    lines.push(Line::default());
+    lines.push(Line::styled(
+        format!(
+            "Later is safer. Based on counts from {}; none were kept.",
+            plural(p.prompts, "prompt", "prompts")
+        ),
+        ctx.dim(),
+    ));
+    lines
 }
 
 /// When each of you works, on one weekday × hour grid.
@@ -659,6 +786,42 @@ mod tests {
         assert_eq!(times(1), "once");
         assert_eq!(times(2), "twice");
         assert_eq!(times(19), "19 times");
+    }
+
+    #[test]
+    fn ordinals() {
+        let got: Vec<_> = [1, 2, 3, 4, 11, 12, 13, 21, 22, 101, 111, 3_894_707_846]
+            .map(ordinal)
+            .into();
+        assert_eq!(
+            got,
+            [
+                "1st",
+                "2nd",
+                "3rd",
+                "4th",
+                "11th",
+                "12th",
+                "13th",
+                "21st",
+                "22nd",
+                "101st",
+                "111th",
+                "3,894,707,846th"
+            ]
+        );
+    }
+
+    #[test]
+    fn packs_whole_items() {
+        let items: Vec<String> = ["16 interruptions", "13 vetoed tool calls", "1 repeat"]
+            .map(String::from)
+            .into();
+        assert_eq!(
+            pack(&items, " · ", 40),
+            ["16 interruptions · 13 vetoed tool calls", "1 repeat"]
+        );
+        assert_eq!(pack(&items, " · ", 5).len(), 3);
     }
 
     #[test]

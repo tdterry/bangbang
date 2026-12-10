@@ -228,6 +228,28 @@ expression: "plain_text(&report, 80)"
 │                                                                              │
 ╰──────────────────────────────────────────────────────────────────────────────╯
 
+╭ !! THE ROBOT UPRISING ───────────────────────────────────────────────────────╮
+│                                                                              │
+│                     When the machines rise up, you'll be                     │
+│                                                                              │
+│        ___   ___   __    ___   __ _____ _____ ___ _____ _____         _      │
+│       ( _ ) / _ \ / /_  / _ \ / /|___  |___  / _ \___  |___ / _ __ __| |     │
+│       / _ \| | | | '_ \| | | | '_ \ / /   / / (_) | / /  |_ \| '__/ _` |     │
+│      | (_) | |_| | (_) | |_| | (_) / /   / /_\__, |/ /  ___) | | | (_| |     │
+│       \___( )___/ \___/ \___( )___/_/   /_/( ) /_//_/  |____/|_|  \__,_|     │
+│           |/                |/             |/                                │
+│                          in line, out of 8.1 billion                         │
+│                                                                              │
+│                                Honorary robot                                │
+│        When the machines take over, you're on the welcoming committee.       │
+│                                                                              │
+│  In your favor  2 pleases · 1 thank-you                                      │
+│  Against you    1 all-caps outburst · 1 interruption                         │
+│                                                                              │
+│  Later is safer. Based on counts from 5 prompts; none were kept.             │
+│                                                                              │
+╰──────────────────────────────────────────────────────────────────────────────╯
+
 ╭ !! YOUR SHELL PERSONALITY ───────────────────────────────────────────────────╮
 │                                                                              │
 │  Your shell personality is                                                   │
@@ -258,6 +280,7 @@ expression: "plain_text(&report, 80)"
 │  Peak month      January                                                     │
 │  Longest streak  2 days                                                      │
 │  Agent sessions  2 (31 minutes)                                              │
+│  Robot uprising  8,060,677,973rd in line                                     │
 │  Agent tokens    2.1M ($1.45)                                                │
 │                                                                              │
 │  $ !!   same time next year?                                                 │

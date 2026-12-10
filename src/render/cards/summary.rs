@@ -201,6 +201,12 @@ pub(super) fn outro(report: &Report, width: usize, ctx: &Ctx) -> Vec<Line<'stati
                 super::agents::duration((agents.active_hours * 60.0).round() as usize)
             ),
         ));
+        if let Some(u) = &agents.uprising {
+            rows.push((
+                "Robot uprising",
+                format!("{} in line", super::agents::ordinal(u.position)),
+            ));
+        }
         if agents.tokens.total() > 0 {
             rows.push((
                 "Agent tokens",

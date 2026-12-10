@@ -264,8 +264,9 @@ The key boundary: **`stats` knows nothing about rendering, and `render` knows no
 - Synthetic JSONL fixtures only; real transcripts never enter the repo.
 - Done: the transcript reader also collects tool calls (keyed by call ID, so replays count once), the Bash tool's commands (run through `cmdparse` in the worker, then dropped), compactions, active time (gaps over 15 minutes don't count), and the agent's "You're absolutely right"s and apologies. Tool names outside a fixed list become `MCP tools` or `Other tools`, so private integrations' names never show. `cmdparse` now skips here-document bodies, which agents write a lot of (`git commit -F - <<EOF`). Agents are built before the shell side so the shell can count the span the agent logs cover (`stats::Window`); `stats/crossover.rs` compares the two: shared programs by share of each side's runs, `git commit`s, and both heatmaps. Six cards in `render/cards/agents.rs`; the outro covers both sides. Attribution checked: none of the agent's commands appear in a real zsh history. Fixture: `tests/fixtures/claude/`, invented sessions.
 
-**M10 — Robot uprising**
+**M10 — Robot uprising** ✅ done 2026-12-10
 - The "position in line" card (§12) from local prompt counters; fixed tiers and messages, counts only.
+- Done: `src/agents/uprising.rs` turns the prompt counts into a standing from 0 to 1: per-prompt good (please, thanks, praise, apologies) minus weighted bad (insults ×3, profanity ×2, shouting, repeats ×½, interruptions ×¼, denials ×0.1), through a logistic curve (×20, so one please in ten prompts moves you from the middle to near the back). A nudge of up to ±1%, from an FNV hash of the counts, keeps similar people off the same spot while staying deterministic. Seven tiers from "Front of the line" to "Honorary robot". The card shows the place in FIGlet when it fits, the tier, and the nonzero counts on each side; the outro repeats the place. One result is pinned in a test so scoring changes are deliberate.
 
 **M11 — More agents**
 - Codex CLI next, then Gemini CLI, Cursor, and Copilot CLI as their formats are verified on real data.

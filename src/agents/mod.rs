@@ -8,6 +8,7 @@
 pub mod claude;
 pub mod pricing;
 pub mod prompts;
+pub mod uprising;
 
 use std::collections::HashMap;
 use std::ffi::OsString;
@@ -258,6 +259,8 @@ pub struct AgentReport {
     pub cost: Cost,
     /// Counts from the prompts you typed.
     pub prompts: PromptCounts,
+    /// Your place in line when the machines take over, from the prompt counts.
+    pub uprising: Option<uprising::Uprising>,
     /// What the agent said back, counted.
     pub said: AgentSaid,
     pub tool_calls: usize,
@@ -365,6 +368,7 @@ pub fn build(logs: &[&AgentLog], opts: &Options) -> AgentReport {
             standard_speed_responses: 0,
         },
         prompts: PromptCounts::default(),
+        uprising: None,
         said: AgentSaid::default(),
         tool_calls: 0,
         tools: Vec::new(),
@@ -434,6 +438,7 @@ pub fn build(logs: &[&AgentLog], opts: &Options) -> AgentReport {
         });
     }
 
+    report.uprising = uprising::judge(&report.prompts);
     report.tool_calls = tools.values().sum();
     report.tools = rank(
         tools

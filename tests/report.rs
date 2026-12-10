@@ -215,6 +215,7 @@ fn agents_alone_get_their_own_deck() {
         Card::AgentCommands,
         Card::YouVsAgent,
         Card::PairProgramming,
+        Card::Uprising,
     ];
     for card in agent_cards {
         assert!(cards.contains(&card), "{card:?} missing from {cards:?}");
@@ -240,7 +241,8 @@ fn agents_alone_get_their_own_deck() {
         })
         .unwrap();
     assert!(last_shell_card < at(Card::AgentIntro));
-    assert!(at(Card::PairProgramming) < at(Card::Personality));
+    assert!(at(Card::PairProgramming) < at(Card::Uprising));
+    assert!(at(Card::Uprising) < at(Card::Personality));
     assert!(at(Card::Personality) < at(Card::Outro));
 
     let alone = Report {
@@ -252,6 +254,7 @@ fn agents_alone_get_their_own_deck() {
     let cards = deck(&alone);
     assert!(!cards.contains(&Card::YouVsAgent) && !cards.contains(&Card::NumberOne));
     assert!(cards.contains(&Card::Toolbox) && cards.contains(&Card::Outro));
+    assert!(cards.contains(&Card::Uprising));
     let text = plain_text(&alone, 80);
     assert!(
         text.contains("That was your 2026 with coding agents."),

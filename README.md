@@ -54,7 +54,8 @@ For Claude Code, bangbang reads the session transcripts (`~/.claude/projects`, i
 - **The agent's toolbox:** tool calls by tool. Tools from integrations (MCP servers) are grouped as "MCP tools", and unfamiliar ones as "Other tools", so their names don't show.
 - **The agent's top commands:** the programs and subcommands in the shell commands it ran, parsed like yours.
 - **You vs. your agent:** over the weeks its logs cover, the programs you both ran, who made more of the commits, and when each of you was working.
-- **Your prompts:** how many you typed, and counts for the robot-uprising card: pleases, thank-yous, and so on (word lists in [`assets/uprising.toml`](assets/uprising.toml)). On the agent's side, how often it told you "You're absolutely right" and how often it apologized.
+- **Your prompts:** how many you typed, and how often the agent told you "You're absolutely right" or apologized.
+- **The robot uprising:** your place in line, out of 8.1 billion, when the machines take over. Pleases, thank-yous, compliments, and apologies move you back (later is safer); insults, curses, all-caps prompts, repeated prompts, interruptions, and turned-down tool calls move you forward. It's per prompt, so heavy use isn't held against you, and the same counts always give the same place. The title and message come from a fixed list; the word lists are in [`assets/uprising.toml`](assets/uprising.toml).
 
 Only numbers and program names come out of a transcript: never a prompt, a reply, a file, a command line, or which words matched. Codex sessions are counted, not yet read.
 

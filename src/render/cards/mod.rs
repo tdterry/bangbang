@@ -85,6 +85,7 @@ pub enum Card {
     AgentCommands,
     YouVsAgent,
     PairProgramming,
+    Uprising,
     Personality,
     Outro,
     Notes,
@@ -112,6 +113,9 @@ pub fn deck(report: &Report) -> Vec<Card> {
     }
     if report.crossover.is_some() {
         deck.extend([Card::YouVsAgent, Card::PairProgramming]);
+    }
+    if agents.is_some_and(|a| a.uprising.is_some()) {
+        deck.push(Card::Uprising);
     }
     if shell.is_some_and(|s| s.personality.is_some()) {
         deck.push(Card::Personality);
@@ -183,6 +187,7 @@ impl Card {
                 None => "You vs. your agents".into(),
             },
             Card::PairProgramming => "Pair programming".into(),
+            Card::Uprising => "The robot uprising".into(),
             Card::Personality => "Your shell personality".into(),
             Card::Outro => "See you next year".into(),
             Card::Notes => "Notes".into(),
@@ -220,6 +225,7 @@ impl Card {
             Card::AgentCommands => agent(agents::commands),
             Card::YouVsAgent => crossover(agents::you_vs_agent),
             Card::PairProgramming => crossover(agents::pair_programming),
+            Card::Uprising => agent(agents::uprising),
             Card::NumberOne => shell(rankings::number_one),
             Card::TopCommands => shell(rankings::top_commands),
             Card::TopSubcommands => shell(rankings::top_subcommands),
