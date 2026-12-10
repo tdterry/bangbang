@@ -500,7 +500,9 @@ fn extras_cards() {
     let dir = tempfile::tempdir().unwrap();
     let path = dir.path().join("zsh_history");
     std::fs::write(&path, extras_history()).unwrap();
-    let report = report_from(vec![sources::load(&path, Shell::Zsh).unwrap()], 10);
+    let mut report = report_from(vec![sources::load(&path, Shell::Zsh).unwrap()], 10);
+    // The temp directory differs every run.
+    report.sources[0].path = "~/.zsh_history".into();
     let e = &report.extras;
 
     let longest = e.longest.as_ref().unwrap();

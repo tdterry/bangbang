@@ -1,3 +1,4 @@
 # Keep fixture bytes exactly as written (no CRLF conversion on Windows checkouts).
 tests/fixtures/** -text
 *.snap text eol=lf
+wix/*.wxs -text
