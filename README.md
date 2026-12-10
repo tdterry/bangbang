@@ -4,6 +4,24 @@ Your year in the shell, re-run. `bangbang` reads your shell history and recaps y
 
 Everything stays on your machine: no network calls, no telemetry. The one place a whole command line is shown (your longest one-liner) masks tokens, passwords, and other secrets first, and `--private` hides it.
 
+## Install
+
+Prebuilt binaries for macOS, Linux, and Windows (x86_64 and ARM) are on the [releases page](https://github.com/tdterry/bangbang/releases), with installers:
+
+```sh
+# macOS and Linux
+curl --proto '=https' --tlsv1.2 -LsSf https://github.com/tdterry/bangbang/releases/latest/download/bangbang-installer.sh | sh
+```
+
+```powershell
+# Windows (or grab the .msi from the releases page)
+powershell -ExecutionPolicy Bypass -c "irm https://github.com/tdterry/bangbang/releases/latest/download/bangbang-installer.ps1 | iex"
+```
+
+Or from source: `cargo install --git https://github.com/tdterry/bangbang`.
+
+## Use
+
 ```sh
 cargo run --release                  # recap this year as a slideshow
 cargo run --release -- --year 2025   # another year
@@ -59,3 +77,17 @@ cargo insta review      # review changed snapshots (cargo install cargo-insta)
 cargo clippy --all-targets -- -D warnings
 cargo fmt
 ```
+
+### Releasing
+
+Releases are built by [dist](https://opensource.axo.dev/cargo-dist/) (`brew install cargo-dist`). Its config is in `dist-workspace.toml`, and `.github/workflows/release.yml` is generated from it, so edit the config and run `dist generate` rather than editing the workflow.
+
+1. Bump `version` in `Cargo.toml` and commit.
+2. Tag and push: `git tag v0.1.0 && git push origin v0.1.0`.
+3. The release workflow builds every target, then creates a GitHub Release with the archives, installers, MSIs, and checksums.
+
+`dist plan` shows what a release would contain; `dist build --artifacts=local` builds this machine's archive into `target/distrib/`.
+
+## License
+
+Licensed under either of [Apache License, Version 2.0](LICENSE-APACHE) or [MIT license](LICENSE-MIT), at your option.
