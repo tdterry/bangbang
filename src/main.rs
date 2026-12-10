@@ -27,14 +27,11 @@ struct Cli {
     #[arg(long = "static")]
     static_output: bool,
 
-    /// Seconds the slideshow waits after a card settles before moving on by itself. Moving
-    /// by hand stops autoplay; press `a` to start it again.
-    #[arg(long, value_name = "SECONDS", default_value_t = 4.0)]
-    autoplay: f32,
-
-    /// Start the slideshow with autoplay off; press `a` to turn it on.
-    #[arg(long, conflicts_with_all = ["static_output", "json"])]
-    no_autoplay: bool,
+    /// Start the slideshow playing on its own, moving on SECONDS (default 4) after each card
+    /// settles. Pressing `a` in the slideshow does the same. Moving by hand stops it.
+    #[arg(long, value_name = "SECONDS", num_args = 0..=1, default_missing_value = "4",
+          conflicts_with_all = ["static_output", "json"])]
+    autoplay: Option<f32>,
 
     /// Play the slideshow without animations: each card appears finished.
     #[arg(long, conflicts_with_all = ["static_output", "json"])]
@@ -114,8 +111,10 @@ fn main() -> Result<()> {
                 ascii: cli.ascii,
                 theme: cli.theme,
                 tz: &tz,
-                autoplay: !cli.no_autoplay,
-                autoplay_delay: std::time::Duration::from_secs_f32(cli.autoplay.clamp(0.0, 3600.0)),
+                autoplay: cli.autoplay.is_some(),
+                autoplay_delay: std::time::Duration::from_secs_f32(
+                    cli.autoplay.unwrap_or(4.0).clamp(0.0, 3600.0),
+                ),
                 animate: !cli.no_animation,
             },
         )
