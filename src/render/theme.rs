@@ -218,8 +218,8 @@ impl Glyphs {
         }
     }
 
-    /// Replaces the few non-ASCII characters that appear in report text (like the `…` in
-    /// private paths) when drawing in ASCII.
+    /// Replaces the few non-ASCII characters that appear in report text (like the `…` of a
+    /// cut-off name) when drawing in ASCII.
     pub fn clean(&self, text: &str) -> String {
         if !self.ascii {
             return text.to_string();

@@ -1,8 +1,8 @@
 # bangbang `!!`
 
-Your year in the shell, re-run. `bangbang` reads your shell history and recaps your year: top commands and subcommands, a weekday × hour heatmap, your busiest day and longest streak, where you worked, your typos and longest one-liner, the tools you picked up and left behind, and your shell personality.
+Your year in the shell, re-run. `bangbang` reads your shell history and recaps your year: top commands and subcommands, a weekday × hour heatmap, your busiest day and longest streak, your pipes and typos, the tools you picked up and left behind, and your shell personality.
 
-Everything stays on your machine: no network calls, no telemetry. The one place a whole command line is shown (your longest one-liner) masks tokens, passwords, and other secrets first, and `--private` hides it.
+Everything stays on your machine: no network calls, no telemetry. The recap is meant to be shared: it shows counts and program names, never whole command lines or file paths.
 
 ## Install
 
@@ -41,7 +41,6 @@ In the slideshow: `→` / `space` / `enter` next, `←` back, `Home` / `End` fir
 | `--aliases PATH` | Read aliases from `alias` output; `alias \| bangbang --aliases -` picks up plugin aliases (oh-my-zsh etc.) |
 | `--no-aliases` | Count aliases as typed |
 | `--top N` | Entries per top list (default 10) |
-| `--private` | Show only the last folder of each directory (`…/app`); folders with the same name are counted together |
 | `--theme NAME` | Color theme: `neon` (default), `sunset`, `ocean`, `mono` |
 | `--ascii` | Plain ASCII instead of box-drawing and block characters, for old consoles and fonts |
 | `--static` | Print every card at once instead of the slideshow |
@@ -60,7 +59,7 @@ Every source found is read, and a command recorded by two of them (say zsh's fil
 | bash | `~/.bash_history` | with `HISTTIMEFORMAT` set |
 | fish | `$XDG_DATA_HOME/fish/fish_history` (default `~/.local/share/…`) | always |
 | PowerShell | `%APPDATA%\Microsoft\Windows\PowerShell\PSReadLine\*_history.txt`, or `~/.local/share/powershell/PSReadLine/` on macOS/Linux | never |
-| atuin | `$XDG_DATA_HOME/atuin/history.db` | always, plus directory and exit code |
+| atuin | `$XDG_DATA_HOME/atuin/history.db` | always, plus exit code and duration |
 | nushell | `nushell/history.sqlite3` or `history.txt` in `$XDG_CONFIG_HOME` or the platform config folder | SQLite format only |
 
 A history file without timestamps counts toward a year only if it was modified during or after that year.

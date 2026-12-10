@@ -1,9 +1,9 @@
-//! Cards that rank things: your #1 command, top commands and subcommands, directories.
+//! Cards that rank things: your #1 command, top commands and subcommands.
 
 use ratatui::style::Modifier;
 use ratatui::text::{Line, Span};
 
-use super::{Ctx, bar, truncate, truncate_left};
+use super::{Ctx, bar, truncate};
 use crate::render::banner::{figlet, gradient};
 use crate::render::theme::along;
 use crate::render::thousands;
@@ -11,7 +11,6 @@ use crate::stats::{Ranked, Report, category_of};
 
 const BAR_WIDTH: usize = 24;
 const NAME_WIDTH: usize = 22;
-const PATH_WIDTH: usize = 32;
 
 /// How a ranking's names are shown.
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -19,8 +18,6 @@ pub(super) enum Names {
     Programs,
     /// `git status`: percentages are of the program (`57% of git`).
     Subcommands,
-    /// Long paths are cut from the left so the end stays visible.
-    Paths,
 }
 
 /// A ranked list with bars scaled to the top entry.
@@ -33,17 +30,12 @@ pub(super) fn ranking(
     let Some(max) = items.iter().map(|r| r.count).max() else {
         return Vec::new();
     };
-    let name_cap = if names == Names::Paths {
-        PATH_WIDTH
-    } else {
-        NAME_WIDTH
-    };
     let name_width = items
         .iter()
         .map(|r| ctx.glyphs.clean(&r.name).chars().count())
         .max()
         .unwrap_or(0)
-        .min(name_cap);
+        .min(NAME_WIDTH);
     let count_width = items
         .iter()
         .map(|r| thousands(r.count).len())
@@ -63,10 +55,7 @@ pub(super) fn ranking(
             } else {
                 0.0
             };
-            let name = match names {
-                Names::Paths => truncate_left(&item.name, name_width, ctx.glyphs),
-                _ => truncate(&item.name, name_width, ctx.glyphs),
-            };
+            let name = truncate(&item.name, name_width, ctx.glyphs);
             let of = match item.name.split_once(' ') {
                 Some((program, _)) if names == Names::Subcommands => format!(" of {program}"),
                 _ => String::new(),
@@ -95,28 +84,6 @@ pub(super) fn top_commands(report: &Report, width: usize, ctx: &Ctx) -> Vec<Line
 
 pub(super) fn top_subcommands(report: &Report, width: usize, ctx: &Ctx) -> Vec<Line<'static>> {
     ranking(&report.top_subcommands, width, Names::Subcommands, ctx)
-}
-
-pub(super) fn directories(report: &Report, width: usize, ctx: &Ctx) -> Vec<Line<'static>> {
-    let dirs = &report.directories;
-    let items = if dirs.worked_in.is_empty() {
-        &dirs.cd_targets
-    } else {
-        &dirs.worked_in
-    };
-    let mut lines = ranking(items, width, Names::Paths, ctx);
-    if dirs.parent_jumps > 0 {
-        lines.push(Line::default());
-        lines.push(Line::styled(
-            format!(
-                "{} `cd`s in all, {} of them back up with `cd ..`.",
-                thousands(dirs.cd_count),
-                thousands(dirs.parent_jumps)
-            ),
-            ctx.dim(),
-        ));
-    }
-    lines
 }
 
 /// One-liners for the #1 command card: by program, then by category.

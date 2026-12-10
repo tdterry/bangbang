@@ -35,7 +35,6 @@ fn report_from(mut histories: Vec<History>, top: usize) -> Report {
             tz: TimeZone::UTC,
             top,
             home: Some(PathBuf::from(env!("CARGO_MANIFEST_DIR"))),
-            private: false,
             command_exists: None,
         },
     );
@@ -449,7 +448,7 @@ mod live {
 }
 
 /// A zsh history with something for every extras card: last year's tools, typos, a rage
-/// burst, pipes, slow commands, and a secret in the longest one-liner.
+/// burst, pipes, and slow commands. One command holds a secret that must never be shown.
 fn extras_history() -> String {
     // 2025-03-02 and 2026-03-02, 10:00 UTC; Mondays-ish don't matter here.
     const LAST_YEAR: i64 = 1740909600;
@@ -505,14 +504,6 @@ fn extras_cards() {
     report.sources[0].path = "~/.zsh_history".into();
     let e = &report.extras;
 
-    let longest = e.longest.as_ref().unwrap();
-    assert!(
-        longest.command.contains("Bearer ***"),
-        "{}",
-        longest.command
-    );
-    assert!(!longest.command.contains("abc123secret"));
-    assert_eq!(longest.pipes, 2);
     let pipes = e.pipes.as_ref().unwrap();
     assert_eq!((pipes.pipelines, pipes.most), (2, 3));
     assert_eq!(pipes.into[0].name, "grep");
@@ -531,30 +522,14 @@ fn extras_cards() {
     assert_eq!(editors, ["nano", "vim"]);
 
     let text = plain_text(&report, 80);
-    for title in ["HABITS", "PIPES & ONE-LINERS", "OOPS", "NEW THIS YEAR"] {
+    for title in ["HABITS", "PIPES", "OOPS", "NEW THIS YEAR"] {
         assert!(text.contains(title), "missing {title}");
     }
-    assert!(!text.contains("abc123secret"));
+    // No command line is ever shown or written out whole.
+    let json = serde_json::to_string(&report).unwrap();
+    for output in [&text, &json] {
+        assert!(!output.contains("abc123secret"));
+        assert!(!output.contains("Bearer"));
+    }
     insta::assert_snapshot!("extras_text", text);
-
-    let private = {
-        let mut histories = vec![sources::load(&path, Shell::Zsh).unwrap()];
-        sources::mark_duplicates(&mut histories);
-        stats::build(
-            &histories,
-            &Aliases::default(),
-            &Options {
-                year: 2026,
-                tz: TimeZone::UTC,
-                top: 10,
-                home: None,
-                private: true,
-                command_exists: None,
-            },
-        )
-    };
-    assert!(
-        private.extras.longest.is_none(),
-        "--private hides command lines"
-    );
 }

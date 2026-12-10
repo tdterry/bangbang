@@ -62,10 +62,6 @@ struct Cli {
     #[arg(long, default_value_t = 10, value_name = "N")]
     top: usize,
 
-    /// Show only the last part of each directory (`…/app` instead of `~/clients/acme/app`).
-    #[arg(long)]
-    private: bool,
-
     /// Color theme.
     #[arg(long, value_enum, default_value_t = ThemeName::Neon)]
     theme: ThemeName,
@@ -98,7 +94,6 @@ fn main() -> Result<()> {
             tz: tz.clone(),
             top: cli.top,
             home,
-            private: cli.private,
             command_exists: Some(on_path),
         },
     );
