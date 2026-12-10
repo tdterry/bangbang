@@ -9,6 +9,7 @@ pub mod claude;
 pub mod pricing;
 pub mod prompts;
 
+use std::collections::HashMap;
 use std::ffi::OsString;
 use std::fs;
 use std::path::{Path, PathBuf};
@@ -19,6 +20,7 @@ use jiff::tz::TimeZone;
 use serde::Serialize;
 
 use crate::sources::{Locations, display_path};
+use crate::stats::{Ranked, rank};
 use pricing::Pricing;
 use prompts::PromptCounts;
 
@@ -158,6 +160,8 @@ fn collect_jsonl(dir: &Path, depth: usize, out: &mut Vec<SessionFile>) {
 /// One API response's token usage, as an agent logged it.
 #[derive(Debug, Clone, Default, PartialEq)]
 pub struct Usage {
+    /// When the response came back.
+    pub at: Option<Timestamp>,
     /// The model ID as logged. Used to look up prices; never reported.
     pub model: String,
     /// Ran in fast mode.
@@ -188,6 +192,23 @@ impl Usage {
         self.web_searches = self.web_searches.max(other.web_searches);
         self.fast |= other.fast;
         self.us_only |= other.us_only;
+        self.at = self.at.into_iter().chain(other.at).min();
+    }
+}
+
+/// Things the agent said to you, counted.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize)]
+pub struct AgentSaid {
+    /// "You're absolutely right."
+    pub absolutely_right: usize,
+    /// "Sorry", "I apologize", "my mistake".
+    pub apologies: usize,
+}
+
+impl AgentSaid {
+    pub fn add(&mut self, other: &AgentSaid) {
+        self.absolutely_right += other.absolutely_right;
+        self.apologies += other.apologies;
     }
 }
 
@@ -226,14 +247,41 @@ pub struct AgentReport {
     /// The first and last agent activity in the year.
     pub first: Option<Timestamp>,
     pub last: Option<Timestamp>,
+    /// Hours in sessions, not counting pauses of more than 15 minutes.
+    pub active_hours: f64,
+    pub longest_session: Option<LongestSession>,
+    /// API responses by weekday (Monday first) and hour of the day, local time.
+    pub heatmap: [[usize; 24]; 7],
     pub tokens: Tokens,
     /// Tokens and cost by model, costliest first.
     pub models: Vec<ModelUsage>,
     pub cost: Cost,
     /// Counts from the prompts you typed.
     pub prompts: PromptCounts,
+    /// What the agent said back, counted.
+    pub said: AgentSaid,
+    pub tool_calls: usize,
+    /// Tool calls by tool, most used first. Integrations' tools are grouped.
+    pub tools: Vec<Ranked>,
+    /// Times a session's context was compacted.
+    pub compactions: usize,
+    /// Shell commands the agent ran, and the programs and subcommands in them.
+    pub shell_commands: usize,
+    pub top_programs: Vec<Ranked>,
+    pub top_subcommands: Vec<Ranked>,
+    /// Every program the agent ran, for comparing with your shell history.
+    #[serde(skip)]
+    pub programs: HashMap<String, usize>,
+    #[serde(skip)]
+    pub subcommands: HashMap<(String, String), usize>,
     /// Set when an agent deletes its logs sooner than a year, so the recap is partial.
     pub retention: Option<Retention>,
+}
+
+#[derive(Debug, Clone, Serialize)]
+pub struct LongestSession {
+    pub hours: f64,
+    pub start: Timestamp,
 }
 
 #[derive(Debug, Clone, Serialize)]
@@ -292,6 +340,8 @@ pub struct Options<'a> {
     pub pricing: &'a Pricing,
     /// The current time, for working out what's been deleted.
     pub now: Timestamp,
+    /// How many entries each top list keeps.
+    pub top: usize,
 }
 
 /// Builds the agent side of the recap from the logs chosen for it.
@@ -303,6 +353,9 @@ pub fn build(logs: &[&AgentLog], opts: &Options) -> AgentReport {
         subagents: 0,
         first: None,
         last: None,
+        active_hours: 0.0,
+        longest_session: None,
+        heatmap: [[0; 24]; 7],
         tokens: Tokens::default(),
         models: Vec::new(),
         cost: Cost {
@@ -312,9 +365,20 @@ pub fn build(logs: &[&AgentLog], opts: &Options) -> AgentReport {
             standard_speed_responses: 0,
         },
         prompts: PromptCounts::default(),
+        said: AgentSaid::default(),
+        tool_calls: 0,
+        tools: Vec::new(),
+        compactions: 0,
+        shell_commands: 0,
+        top_programs: Vec::new(),
+        top_subcommands: Vec::new(),
+        programs: HashMap::new(),
+        subcommands: HashMap::new(),
         retention: None,
     };
     let mut usage = Vec::new();
+    let mut tools: HashMap<&'static str, usize> = HashMap::new();
+    let hours = |d: jiff::SignedDuration| d.as_secs_f64() / 3600.0;
     for log in logs {
         let sessions = match (log.agent, span) {
             (Agent::ClaudeCode, Some((start, end))) => {
@@ -323,6 +387,30 @@ pub fn build(logs: &[&AgentLog], opts: &Options) -> AgentReport {
                 report.first = report.first.into_iter().chain(stats.first).min();
                 report.last = report.last.into_iter().chain(stats.last).max();
                 report.prompts.add(&stats.prompts);
+                report.said.add(&stats.said);
+                report.active_hours += hours(stats.active);
+                if let Some((active, start)) = stats.longest
+                    && report
+                        .longest_session
+                        .as_ref()
+                        .is_none_or(|l| hours(active) > l.hours)
+                {
+                    report.longest_session = Some(LongestSession {
+                        hours: hours(active),
+                        start,
+                    });
+                }
+                report.compactions += stats.compactions;
+                report.shell_commands += stats.shell_commands;
+                for (tool, n) in stats.tools {
+                    *tools.entry(tool).or_default() += n;
+                }
+                for (program, n) in stats.programs {
+                    *report.programs.entry(program).or_default() += n;
+                }
+                for (key, n) in stats.subcommands {
+                    *report.subcommands.entry(key).or_default() += n;
+                }
                 report.retention = claude_retention(log, start, stats.earliest, opts);
                 usage.extend(stats.usage);
                 stats.sessions
@@ -346,9 +434,40 @@ pub fn build(logs: &[&AgentLog], opts: &Options) -> AgentReport {
         });
     }
 
+    report.tool_calls = tools.values().sum();
+    report.tools = rank(
+        tools
+            .into_iter()
+            .map(|(tool, n)| (tool.to_string(), n, report.tool_calls))
+            .collect(),
+        opts.top,
+    );
+    let programs_run = report.programs.values().sum();
+    report.top_programs = rank(
+        report
+            .programs
+            .iter()
+            .map(|(p, &n)| (p.clone(), n, programs_run))
+            .collect(),
+        opts.top,
+    );
+    report.top_subcommands = rank(
+        report
+            .subcommands
+            .iter()
+            .map(|((p, s), &n)| (format!("{p} {s}"), n, report.programs[p]))
+            .collect(),
+        opts.top,
+    );
+
     let mut models: Vec<ModelUsage> = Vec::new();
     for u in &usage {
         report.tokens.add(u);
+        if let Some(at) = u.at {
+            let local = at.to_zoned_datetime(opts.tz.clone());
+            let day = local.weekday().to_monday_zero_offset() as usize;
+            report.heatmap[day][local.hour() as usize] += 1;
+        }
         let price = opts.pricing.find(&u.model);
         let name = price.map_or("Other models", |p| p.name.as_str());
         let i = match models.iter().position(|m| m.name == name) {
@@ -495,6 +614,7 @@ mod tests {
             home: Some(Path::new("/h")),
             pricing,
             now: now.parse().unwrap(),
+            top: 10,
         }
     }
 

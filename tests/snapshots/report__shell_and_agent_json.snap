@@ -1,0 +1,1142 @@
+---
+source: tests/report.rs
+expression: "serde_json::to_string_pretty(&report).unwrap()"
+---
+{
+  "year": 2026,
+  "shell": {
+    "sources": [
+      {
+        "shell": "zsh",
+        "path": "~/tests/fixtures/zsh_history",
+        "commands": 18,
+        "has_timestamps": true
+      }
+    ],
+    "totals": {
+      "commands": 18,
+      "programs_run": 23,
+      "distinct_programs": 14
+    },
+    "first_command": "2026-01-01T12:00:00Z",
+    "last_command": "2026-11-30T00:53:20Z",
+    "top_programs": [
+      {
+        "name": "git",
+        "count": 7,
+        "percent": 30.4
+      },
+      {
+        "name": "cargo",
+        "count": 3,
+        "percent": 13.0
+      },
+      {
+        "name": "apt",
+        "count": 2,
+        "percent": 8.7
+      },
+      {
+        "name": "cd",
+        "count": 1,
+        "percent": 4.3
+      },
+      {
+        "name": "docker",
+        "count": 1,
+        "percent": 4.3
+      }
+    ],
+    "top_subcommands": [
+      {
+        "name": "git status",
+        "count": 4,
+        "percent": 57.1
+      },
+      {
+        "name": "apt update",
+        "count": 1,
+        "percent": 50.0
+      },
+      {
+        "name": "apt upgrade",
+        "count": 1,
+        "percent": 50.0
+      },
+      {
+        "name": "cargo build",
+        "count": 1,
+        "percent": 33.3
+      },
+      {
+        "name": "cargo run",
+        "count": 1,
+        "percent": 33.3
+      }
+    ],
+    "time": {
+      "dated_commands": 17,
+      "heatmap": [
+        [
+          1,
+          0,
+          2,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          2,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0
+        ],
+        [
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          3
+        ],
+        [
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0
+        ],
+        [
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          3,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          2,
+          0,
+          0,
+          0
+        ],
+        [
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          2,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0
+        ],
+        [
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          2,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0
+        ],
+        [
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0
+        ]
+      ],
+      "by_month": [
+        5,
+        2,
+        3,
+        0,
+        2,
+        0,
+        2,
+        0,
+        2,
+        0,
+        1,
+        0
+      ],
+      "peak_hour": 12,
+      "peak_weekday": 0,
+      "weekend_percent": 11.8,
+      "peak_month": 1,
+      "active_days": 8,
+      "busiest_day": {
+        "date": "2026-01-01",
+        "commands": 3,
+        "top_programs": [
+          {
+            "name": "git",
+            "count": 4,
+            "percent": 100.0
+          }
+        ]
+      },
+      "longest_streak": {
+        "days": 2,
+        "start": "2026-01-01",
+        "end": "2026-01-02"
+      },
+      "rhythm": {
+        "title": "Night Owl",
+        "night_percent": 17.6,
+        "morning_percent": 0.0
+      }
+    },
+    "personality": {
+      "title": "The Git Historian",
+      "blurb": "You commit, you diff, you rebase. The past is never really past.",
+      "category": "version control",
+      "percent": 33.3,
+      "breakdown": [
+        {
+          "name": "version control",
+          "count": 7,
+          "percent": 33.3
+        },
+        {
+          "name": "languages & builds",
+          "count": 3,
+          "percent": 14.3
+        },
+        {
+          "name": "package managers",
+          "count": 3,
+          "percent": 14.3
+        },
+        {
+          "name": "containers",
+          "count": 2,
+          "percent": 9.5
+        },
+        {
+          "name": "navigation",
+          "count": 2,
+          "percent": 9.5
+        }
+      ]
+    },
+    "extras": {
+      "pipes": {
+        "pipelines": 2,
+        "most": 1,
+        "into": [
+          {
+            "name": "grep",
+            "count": 1,
+            "percent": 50.0
+          },
+          {
+            "name": "tee",
+            "count": 1,
+            "percent": 50.0
+          }
+        ]
+      },
+      "typos": [],
+      "rage": null,
+      "failures": null,
+      "slowest": [
+        {
+          "command": "git add",
+          "seconds": 2.0
+        }
+      ],
+      "newcomers": [],
+      "abandoned": [],
+      "editors": [
+        {
+          "name": "vim",
+          "count": 1,
+          "percent": 100.0
+        }
+      ]
+    },
+    "data_quality": {
+      "dated": 17,
+      "inferred": 1,
+      "undated_included": 0,
+      "undated_skipped": 1,
+      "other_years": 1,
+      "duplicates": 0
+    }
+  },
+  "agents": {
+    "sources": [
+      {
+        "agent": "claude-code",
+        "path": "~/tests/fixtures/claude/projects",
+        "sessions": 2
+      }
+    ],
+    "sessions": 2,
+    "subagents": 1,
+    "first": "2026-01-01T12:30:00Z",
+    "last": "2026-03-31T23:40:30Z",
+    "active_hours": 0.5194444444444445,
+    "longest_session": {
+      "hours": 0.3416666666666667,
+      "start": "2026-03-31T23:00:00Z"
+    },
+    "heatmap": [
+      [
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0
+      ],
+      [
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        5
+      ],
+      [
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0
+      ],
+      [
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        3,
+        1,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0
+      ],
+      [
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0
+      ],
+      [
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0
+      ],
+      [
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0
+      ]
+    ],
+    "tokens": {
+      "input": 120,
+      "output": 4850,
+      "cache_write_5m": 123000,
+      "cache_write_1h": 0,
+      "cache_read": 1990000
+    },
+    "models": [
+      {
+        "name": "Claude Fable 5.2",
+        "responses": 3,
+        "tokens": {
+          "input": 60,
+          "output": 2700,
+          "cache_write_5m": 65000,
+          "cache_write_1h": 0,
+          "cache_read": 1250000
+        },
+        "usd": 1.01
+      },
+      {
+        "name": "Claude Opus 5.5",
+        "responses": 3,
+        "tokens": {
+          "input": 40,
+          "output": 1600,
+          "cache_write_5m": 53000,
+          "cache_write_1h": 0,
+          "cache_read": 710000
+        },
+        "usd": 0.44
+      },
+      {
+        "name": "Claude Haiku 5.5",
+        "responses": 2,
+        "tokens": {
+          "input": 10,
+          "output": 150,
+          "cache_write_5m": 4000,
+          "cache_write_1h": 0,
+          "cache_read": 30000
+        },
+        "usd": 0.0
+      },
+      {
+        "name": "Other models",
+        "responses": 1,
+        "tokens": {
+          "input": 10,
+          "output": 400,
+          "cache_write_5m": 1000,
+          "cache_write_1h": 0,
+          "cache_read": 0
+        },
+        "usd": null
+      }
+    ],
+    "cost": {
+      "usd": 1.45,
+      "as_of": "2026-12-10",
+      "unpriced_responses": 1,
+      "standard_speed_responses": 0
+    },
+    "prompts": {
+      "prompts": 5,
+      "please": 2,
+      "thanks": 1,
+      "praise": 0,
+      "apologies": 0,
+      "profanity": 0,
+      "insults": 0,
+      "shouting": 1,
+      "repeats": 0,
+      "interruptions": 1,
+      "denials": 0
+    },
+    "said": {
+      "absolutely_right": 1,
+      "apologies": 2
+    },
+    "tool_calls": 14,
+    "tools": [
+      {
+        "name": "Bash",
+        "count": 7,
+        "percent": 50.0
+      },
+      {
+        "name": "Edit",
+        "count": 2,
+        "percent": 14.3
+      },
+      {
+        "name": "Agent",
+        "count": 1,
+        "percent": 7.1
+      },
+      {
+        "name": "Glob",
+        "count": 1,
+        "percent": 7.1
+      },
+      {
+        "name": "Grep",
+        "count": 1,
+        "percent": 7.1
+      }
+    ],
+    "compactions": 1,
+    "shell_commands": 7,
+    "top_programs": [
+      {
+        "name": "git",
+        "count": 7,
+        "percent": 53.8
+      },
+      {
+        "name": "cargo",
+        "count": 2,
+        "percent": 15.4
+      },
+      {
+        "name": "head",
+        "count": 2,
+        "percent": 15.4
+      },
+      {
+        "name": "grep",
+        "count": 1,
+        "percent": 7.7
+      },
+      {
+        "name": "tail",
+        "count": 1,
+        "percent": 7.7
+      }
+    ],
+    "top_subcommands": [
+      {
+        "name": "git commit",
+        "count": 3,
+        "percent": 42.9
+      },
+      {
+        "name": "cargo build",
+        "count": 1,
+        "percent": 50.0
+      },
+      {
+        "name": "cargo test",
+        "count": 1,
+        "percent": 50.0
+      },
+      {
+        "name": "git add",
+        "count": 1,
+        "percent": 14.3
+      },
+      {
+        "name": "git log",
+        "count": 1,
+        "percent": 14.3
+      }
+    ],
+    "retention": null
+  },
+  "crossover": {
+    "from": "2026-01-01T12:30:00Z",
+    "to": "2026-03-31T23:40:30Z",
+    "you": 7,
+    "agent": 7,
+    "programs": [
+      {
+        "name": "cargo",
+        "you": 3,
+        "agent": 2
+      },
+      {
+        "name": "grep",
+        "you": 1,
+        "agent": 1
+      }
+    ],
+    "you_runs": 10,
+    "agent_runs": 13,
+    "commits": {
+      "name": "git commit",
+      "you": 0,
+      "agent": 3
+    },
+    "you_heatmap": [
+      [
+        0,
+        0,
+        2,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0
+      ],
+      [
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        3
+      ],
+      [
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0
+      ],
+      [
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0
+      ],
+      [
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        2,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0
+      ],
+      [
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0
+      ],
+      [
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0
+      ]
+    ],
+    "agent_heatmap": [
+      [
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0
+      ],
+      [
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        5
+      ],
+      [
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0
+      ],
+      [
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        3,
+        1,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0
+      ],
+      [
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0
+      ],
+      [
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0
+      ],
+      [
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0
+      ]
+    ]
+  }
+}

@@ -1,6 +1,6 @@
 # bangbang `!!`
 
-Your year in the shell, re-run. `bangbang` reads your shell history and recaps your year: top commands and subcommands, a weekday × hour heatmap, your busiest day and longest streak, your pipes and typos, the tools you picked up and left behind, and your shell personality.
+Your year in the shell, re-run. `bangbang` reads your shell history and recaps your year: top commands and subcommands, a weekday × hour heatmap, your busiest day and longest streak, your pipes and typos, the tools you picked up and left behind, and your shell personality. If you use a coding agent, it recaps that too, and puts the two of you side by side.
 
 ![bangbang playing its recap as a slideshow, from the BANGBANG banner through top commands, a weekday × hour heatmap, and habits to the closing summary](docs/demo.gif)
 
@@ -50,9 +50,13 @@ When output isn't a terminal (piped, `--json`), bangbang never asks: it uses you
 For Claude Code, bangbang reads the session transcripts (`~/.claude/projects`, including subagents') for:
 
 - **Tokens and cost:** tokens by kind and model, and what they would cost at Anthropic's public API list prices. Subscriptions and discounts aren't taken into account. The prices are in [`assets/pricing.toml`](assets/pricing.toml), dated, and never fetched; to use your own, put entries in the same format in `~/.config/bangbang/pricing.toml`.
-- **Your prompts:** how many you typed, and counts for the robot-uprising card: pleases, thank-yous, and so on (word lists in [`assets/uprising.toml`](assets/uprising.toml)).
+- **Time together:** sessions, hours (pauses over 15 minutes don't count), your longest session and busiest hour, the model you used most.
+- **The agent's toolbox:** tool calls by tool. Tools from integrations (MCP servers) are grouped as "MCP tools", and unfamiliar ones as "Other tools", so their names don't show.
+- **The agent's top commands:** the programs and subcommands in the shell commands it ran, parsed like yours.
+- **You vs. your agent:** over the weeks its logs cover, the programs you both ran, who made more of the commits, and when each of you was working.
+- **Your prompts:** how many you typed, and counts for the robot-uprising card: pleases, thank-yous, and so on (word lists in [`assets/uprising.toml`](assets/uprising.toml)). On the agent's side, how often it told you "You're absolutely right" and how often it apologized.
 
-Only numbers come out of a transcript: never a prompt, a file, or which words matched. Codex sessions are counted, not yet read. More agent cards are coming (see [PLAN.md](PLAN.md)).
+Only numbers and program names come out of a transcript: never a prompt, a reply, a file, a command line, or which words matched. Codex sessions are counted, not yet read.
 
 Claude Code deletes transcripts after 30 days unless told otherwise, so a year-end recap only sees the last month. To keep a whole year, add `"cleanupPeriodDays": 400` to `~/.claude/settings.json`.
 

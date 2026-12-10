@@ -1,9 +1,11 @@
 //! Claude Code transcripts: `<config>/projects/<project>/<session>.jsonl`, plus the
 //! transcripts of the subagents each session started, under `<session>/subagents/`.
 //!
-//! Lines are read one at a time and only numbers are kept: token usage per API response and
-//! scores for the prompts you typed. The format changes often, so anything unexpected (a
-//! new line type, a missing field, a line that isn't JSON) is skipped, not an error.
+//! Lines are read one at a time and only numbers are kept: token usage per API response,
+//! tool calls by tool, the programs in the agent's shell commands, and scores for the
+//! prompts you typed. Text is dropped as soon as it's counted. The format changes often, so
+//! anything unexpected (a new line type, a missing field, a line that isn't JSON) is
+//! skipped, not an error.
 
 use std::borrow::Cow;
 use std::collections::HashMap;
@@ -16,12 +18,60 @@ use std::path::{Path, PathBuf};
 use std::sync::Mutex;
 use std::sync::atomic::{AtomicUsize, Ordering};
 
-use jiff::Timestamp;
-use serde::de::{self, IgnoredAny, SeqAccess, Visitor};
+use jiff::{SignedDuration, Timestamp};
+use serde::de::{self, IgnoredAny, MapAccess, SeqAccess, Visitor};
 use serde::{Deserialize, Deserializer};
 
 use super::prompts::{self, PromptCounts};
-use super::{SessionFile, Usage};
+use super::{AgentSaid, SessionFile, Usage};
+use crate::aliases::Aliases;
+use crate::cmdparse::{self, Dialect};
+
+/// Pauses longer than this between lines in a session don't count as time with the agent.
+const IDLE: SignedDuration = SignedDuration::from_mins(15);
+
+/// Tool names shown as they are; anything else is `MCP tools` or `Other tools`, so the
+/// names of private integrations never reach the report.
+const TOOLS: &[(&str, &str)] = &[
+    ("Bash", "Bash"),
+    ("Read", "Read"),
+    ("Edit", "Edit"),
+    ("MultiEdit", "Edit"),
+    ("Write", "Write"),
+    ("NotebookEdit", "Edit"),
+    ("Grep", "Grep"),
+    ("Glob", "Glob"),
+    ("LS", "LS"),
+    ("WebFetch", "WebFetch"),
+    ("WebSearch", "WebSearch"),
+    ("web_search", "WebSearch"),
+    ("web_fetch", "WebFetch"),
+    ("Agent", "Agent"),
+    ("Task", "Agent"),
+    ("TodoWrite", "TodoWrite"),
+    ("Skill", "Skill"),
+    ("ToolSearch", "ToolSearch"),
+    ("AskUserQuestion", "AskUserQuestion"),
+    ("SendMessage", "SendMessage"),
+    ("Monitor", "Monitor"),
+    ("Workflow", "Workflow"),
+    ("BashOutput", "BashOutput"),
+    ("KillShell", "KillShell"),
+    ("TaskStop", "TaskStop"),
+    ("EnterPlanMode", "PlanMode"),
+    ("ExitPlanMode", "PlanMode"),
+];
+
+/// The name a tool call is counted under.
+pub fn tool_category(name: &str) -> &'static str {
+    if name.starts_with("mcp__") {
+        return "MCP tools";
+    }
+    TOOLS
+        .iter()
+        .find(|(tool, _)| *tool == name)
+        .map_or("Other tools", |(_, shown)| shown)
+}
 
 /// What a set of Claude Code transcripts adds up to over a span of time.
 #[derive(Debug, Default)]
@@ -38,6 +88,20 @@ pub struct ClaudeStats {
     /// One entry per API response, however many lines repeat it.
     pub usage: Vec<Usage>,
     pub prompts: PromptCounts,
+    /// Time in sessions, not counting pauses longer than [`IDLE`].
+    pub active: SignedDuration,
+    /// The session with the most active time, and when it started.
+    pub longest: Option<(SignedDuration, Timestamp)>,
+    /// Tool calls by [`tool_category`].
+    pub tools: HashMap<&'static str, usize>,
+    /// Shell commands the agent ran (Bash tool calls), and the programs in them.
+    pub shell_commands: usize,
+    pub programs: HashMap<String, usize>,
+    pub subcommands: HashMap<(String, String), usize>,
+    /// Times a session's context was compacted.
+    pub compactions: usize,
+    /// What the agent said to you, counted.
+    pub said: AgentSaid,
     /// Lines that weren't JSON or didn't have the expected shape.
     pub skipped_lines: usize,
 }
@@ -106,12 +170,28 @@ struct FileStats {
     first: Option<Timestamp>,
     last: Option<Timestamp>,
     earliest: Option<Timestamp>,
+    active: SignedDuration,
     /// Keyed by API message ID, so repeats collapse.
     usage: HashMap<u64, Usage>,
-    /// Prompt scores, interruptions, and denials, keyed by line ID so replayed lines
-    /// (resumed sessions) count once.
-    marks: Vec<(u64, PromptCounts)>,
+    /// Counts from single lines, keyed by line ID so replayed lines (resumed sessions)
+    /// count once.
+    marks: Vec<(u64, Marks)>,
+    /// Keyed by tool call ID.
+    tool_uses: Vec<(u64, ToolUse)>,
     skipped: usize,
+}
+
+#[derive(Debug, Default, Clone, Copy, PartialEq)]
+struct Marks {
+    prompts: PromptCounts,
+    compactions: usize,
+    said: AgentSaid,
+}
+
+struct ToolUse {
+    tool: &'static str,
+    /// For shell commands: each program and its subcommand.
+    programs: Vec<(String, Option<String>)>,
 }
 
 fn read_file(path: &Path, main: bool, start: Timestamp, end: Timestamp) -> FileStats {
@@ -125,7 +205,9 @@ fn read_file(path: &Path, main: bool, start: Timestamp, end: Timestamp) -> FileS
     let mut reader = BufReader::with_capacity(1 << 16, file);
     let mut buf = Vec::new();
     let mut previous_prompt: Option<u64> = None;
+    let mut previous_activity: Option<Timestamp> = None;
     let mut line_number = 0u64;
+    let no_aliases = Aliases::default();
     loop {
         buf.clear();
         match reader.read_until(b'\n', &mut buf) {
@@ -158,10 +240,58 @@ fn read_file(path: &Path, main: bool, start: Timestamp, end: Timestamp) -> FileS
         if kind == "user" || kind == "assistant" {
             stats.first = Some(stats.first.map_or(at, |f| f.min(at)));
             stats.last = Some(stats.last.map_or(at, |l| l.max(at)));
+            if let Some(previous) = previous_activity {
+                let gap = at.duration_since(previous);
+                if gap > SignedDuration::ZERO && gap <= IDLE {
+                    stats.active += gap;
+                }
+            }
+            previous_activity = Some(previous_activity.map_or(at, |p| p.max(at)));
         }
+        let line_key = || {
+            line.uuid
+                .as_deref()
+                .map(hash)
+                .unwrap_or_else(|| hash(&(path, line_number)))
+        };
         match kind {
             "assistant" => {
-                if let Some(usage) = usage_of(&line) {
+                let content = line.message.as_ref().and_then(|m| m.content.as_ref());
+                for call in content.map(|c| c.tool_uses.as_slice()).unwrap_or_default() {
+                    let tool = tool_category(&call.name);
+                    let programs = match (&call.command, tool) {
+                        (Some(command), "Bash") => {
+                            cmdparse::parse(command, Dialect::Posix, &no_aliases)
+                                .into_iter()
+                                .map(|c| (c.program, c.subcommand))
+                                .collect()
+                        }
+                        _ => Vec::new(),
+                    };
+                    let key = call
+                        .id
+                        .as_deref()
+                        .map(hash)
+                        .unwrap_or_else(|| hash(&(path, line_number, &call.name)));
+                    stats.tool_uses.push((key, ToolUse { tool, programs }));
+                }
+                if main {
+                    let mut said = AgentSaid::default();
+                    for text in content.map(|c| c.texts.as_slice()).unwrap_or_default() {
+                        said.add(&prompts::agent_said(text));
+                    }
+                    if said != AgentSaid::default() {
+                        stats.marks.push((
+                            line_key(),
+                            Marks {
+                                said,
+                                ..Default::default()
+                            },
+                        ));
+                    }
+                }
+                if let Some(mut usage) = usage_of(&line) {
+                    usage.at = Some(at);
                     let key = line
                         .message
                         .as_ref()
@@ -178,12 +308,17 @@ fn read_file(path: &Path, main: bool, start: Timestamp, end: Timestamp) -> FileS
                     }
                 }
             }
+            "system" if main && line.subtype.as_deref() == Some("compact_boundary") => {
+                stats.marks.push((
+                    line_key(),
+                    Marks {
+                        compactions: 1,
+                        ..Default::default()
+                    },
+                ));
+            }
             "user" if main && line.is_sidechain != Some(true) => {
-                let key = line
-                    .uuid
-                    .as_deref()
-                    .map(hash)
-                    .unwrap_or_else(|| hash(&(path, line_number)));
+                let key = line_key();
                 let mut counts = PromptCounts::default();
                 if line.tool_denial_kind.as_deref() == Some("user-rejected") {
                     counts.denials = 1;
@@ -201,7 +336,13 @@ fn read_file(path: &Path, main: bool, start: Timestamp, end: Timestamp) -> FileS
                     None => {}
                 }
                 if counts != PromptCounts::default() {
-                    stats.marks.push((key, counts));
+                    stats.marks.push((
+                        key,
+                        Marks {
+                            prompts: counts,
+                            ..Default::default()
+                        },
+                    ));
                 }
             }
             _ => {}
@@ -213,13 +354,18 @@ fn read_file(path: &Path, main: bool, start: Timestamp, end: Timestamp) -> FileS
 fn merge(files: Vec<FileStats>) -> ClaudeStats {
     let mut out = ClaudeStats::default();
     let mut usage: HashMap<u64, Usage> = HashMap::new();
-    let mut marks: HashMap<u64, PromptCounts> = HashMap::new();
+    let mut marks: HashMap<u64, Marks> = HashMap::new();
+    let mut tool_uses: HashMap<u64, ToolUse> = HashMap::new();
     for file in files {
         out.skipped_lines += file.skipped;
         out.earliest = min(out.earliest, file.earliest);
-        if file.first.is_some() {
+        if let Some(first) = file.first {
             if file.main {
                 out.sessions += 1;
+                out.active += file.active;
+                if out.longest.is_none_or(|(longest, _)| file.active > longest) {
+                    out.longest = Some((file.active, first));
+                }
             } else {
                 out.subagents += 1;
             }
@@ -237,11 +383,32 @@ fn merge(files: Vec<FileStats>) -> ClaudeStats {
         for (key, counts) in file.marks {
             marks.entry(key).or_insert(counts);
         }
+        for (key, call) in file.tool_uses {
+            tool_uses.entry(key).or_insert(call);
+        }
     }
     out.usage = usage.into_values().collect();
-    out.usage.sort_by(|a, b| a.model.cmp(&b.model));
-    for counts in marks.values() {
-        out.prompts.add(counts);
+    out.usage
+        .sort_by(|a, b| a.model.cmp(&b.model).then(a.at.cmp(&b.at)));
+    for m in marks.values() {
+        out.prompts.add(&m.prompts);
+        out.compactions += m.compactions;
+        out.said.add(&m.said);
+    }
+    for call in tool_uses.into_values() {
+        *out.tools.entry(call.tool).or_default() += 1;
+        if call.tool == "Bash" {
+            out.shell_commands += 1;
+        }
+        for (program, subcommand) in call.programs {
+            if let Some(sub) = subcommand {
+                *out.subcommands.entry((program.clone(), sub)).or_default() += 1;
+            }
+            *out.programs.entry(program).or_default() += 1;
+        }
+    }
+    if out.longest.is_some_and(|(active, _)| active.is_zero()) {
+        out.longest = None;
     }
     out
 }
@@ -277,6 +444,7 @@ fn usage_of(line: &Line) -> Option<Usage> {
                 .saturating_sub(write_1h)
         });
     let usage = Usage {
+        at: None,
         model: message.model.as_deref().unwrap_or_default().to_string(),
         fast: u.speed.as_deref() == Some("fast"),
         us_only: u.inference_geo.as_deref() == Some("us"),
@@ -366,6 +534,8 @@ struct Line<'a> {
     #[serde(borrow)]
     tool_denial_kind: Option<Cow<'a, str>>,
     #[serde(borrow)]
+    subtype: Option<Cow<'a, str>>,
+    #[serde(borrow)]
     message: Option<Message<'a>>,
 }
 
@@ -412,12 +582,20 @@ struct ServerToolUse {
     web_search_requests: Option<u64>,
 }
 
-/// A message's content: a string, or a list of blocks. Only text blocks are kept, and only
-/// on `user` lines is it ever looked at.
+/// A message's content: a string, or a list of blocks. Kept: text blocks (scored, then
+/// dropped), tool calls, and whether there's a tool result.
 #[derive(Default)]
 struct Content<'a> {
     texts: Vec<Cow<'a, str>>,
+    tool_uses: Vec<ToolCall<'a>>,
     has_tool_result: bool,
+}
+
+struct ToolCall<'a> {
+    id: Option<Cow<'a, str>>,
+    name: Cow<'a, str>,
+    /// The Bash tool's command.
+    command: Option<Cow<'a, str>>,
 }
 
 #[derive(Deserialize)]
@@ -425,7 +603,146 @@ struct Block<'a> {
     #[serde(rename = "type", borrow)]
     kind: Option<Cow<'a, str>>,
     #[serde(borrow)]
-    text: Option<Cow<'a, str>>,
+    text: Option<Lenient<'a>>,
+    #[serde(borrow)]
+    id: Option<Lenient<'a>>,
+    #[serde(borrow)]
+    name: Option<Lenient<'a>>,
+    #[serde(borrow)]
+    input: Option<ToolInput<'a>>,
+}
+
+/// A string, or nothing if the value is something else.
+struct Lenient<'a>(Option<Cow<'a, str>>);
+
+impl<'de: 'a, 'a> Deserialize<'de> for Lenient<'a> {
+    fn deserialize<D: Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
+        struct LenientVisitor<'a>(std::marker::PhantomData<&'a ()>);
+
+        impl<'de: 'a, 'a> Visitor<'de> for LenientVisitor<'a> {
+            type Value = Lenient<'a>;
+
+            fn expecting(&self, f: &mut fmt::Formatter) -> fmt::Result {
+                f.write_str("any value")
+            }
+
+            fn visit_borrowed_str<E: de::Error>(self, s: &'de str) -> Result<Self::Value, E> {
+                Ok(Lenient(Some(Cow::Borrowed(s))))
+            }
+
+            fn visit_str<E: de::Error>(self, s: &str) -> Result<Self::Value, E> {
+                Ok(Lenient(Some(Cow::Owned(s.to_string()))))
+            }
+
+            fn visit_string<E: de::Error>(self, s: String) -> Result<Self::Value, E> {
+                Ok(Lenient(Some(Cow::Owned(s))))
+            }
+
+            fn visit_bool<E: de::Error>(self, _: bool) -> Result<Self::Value, E> {
+                Ok(Lenient(None))
+            }
+
+            fn visit_i64<E: de::Error>(self, _: i64) -> Result<Self::Value, E> {
+                Ok(Lenient(None))
+            }
+
+            fn visit_u64<E: de::Error>(self, _: u64) -> Result<Self::Value, E> {
+                Ok(Lenient(None))
+            }
+
+            fn visit_f64<E: de::Error>(self, _: f64) -> Result<Self::Value, E> {
+                Ok(Lenient(None))
+            }
+
+            fn visit_unit<E: de::Error>(self) -> Result<Self::Value, E> {
+                Ok(Lenient(None))
+            }
+
+            fn visit_seq<A: SeqAccess<'de>>(self, mut seq: A) -> Result<Self::Value, A::Error> {
+                while seq.next_element::<IgnoredAny>()?.is_some() {}
+                Ok(Lenient(None))
+            }
+
+            fn visit_map<A: MapAccess<'de>>(self, mut map: A) -> Result<Self::Value, A::Error> {
+                while map.next_entry::<IgnoredAny, IgnoredAny>()?.is_some() {}
+                Ok(Lenient(None))
+            }
+        }
+
+        deserializer.deserialize_any(LenientVisitor(std::marker::PhantomData))
+    }
+}
+
+/// A tool call's input. Only a string `command` (the Bash tool's) is kept.
+#[derive(Default)]
+struct ToolInput<'a> {
+    command: Option<Cow<'a, str>>,
+}
+
+#[derive(Deserialize)]
+#[serde(field_identifier, rename_all = "lowercase")]
+enum InputKey {
+    Command,
+    #[serde(other)]
+    Other,
+}
+
+impl<'de: 'a, 'a> Deserialize<'de> for ToolInput<'a> {
+    fn deserialize<D: Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
+        struct InputVisitor<'a>(std::marker::PhantomData<&'a ()>);
+
+        impl<'de: 'a, 'a> Visitor<'de> for InputVisitor<'a> {
+            type Value = ToolInput<'a>;
+
+            fn expecting(&self, f: &mut fmt::Formatter) -> fmt::Result {
+                f.write_str("a tool call's input")
+            }
+
+            fn visit_map<A: MapAccess<'de>>(self, mut map: A) -> Result<Self::Value, A::Error> {
+                let mut input = ToolInput::default();
+                while let Some(key) = map.next_key::<InputKey>()? {
+                    match key {
+                        InputKey::Command => input.command = map.next_value::<Lenient<'a>>()?.0,
+                        InputKey::Other => {
+                            map.next_value::<IgnoredAny>()?;
+                        }
+                    }
+                }
+                Ok(input)
+            }
+
+            fn visit_seq<A: SeqAccess<'de>>(self, mut seq: A) -> Result<Self::Value, A::Error> {
+                while seq.next_element::<IgnoredAny>()?.is_some() {}
+                Ok(ToolInput::default())
+            }
+
+            fn visit_str<E: de::Error>(self, _: &str) -> Result<Self::Value, E> {
+                Ok(ToolInput::default())
+            }
+
+            fn visit_bool<E: de::Error>(self, _: bool) -> Result<Self::Value, E> {
+                Ok(ToolInput::default())
+            }
+
+            fn visit_i64<E: de::Error>(self, _: i64) -> Result<Self::Value, E> {
+                Ok(ToolInput::default())
+            }
+
+            fn visit_u64<E: de::Error>(self, _: u64) -> Result<Self::Value, E> {
+                Ok(ToolInput::default())
+            }
+
+            fn visit_f64<E: de::Error>(self, _: f64) -> Result<Self::Value, E> {
+                Ok(ToolInput::default())
+            }
+
+            fn visit_unit<E: de::Error>(self) -> Result<Self::Value, E> {
+                Ok(ToolInput::default())
+            }
+        }
+
+        deserializer.deserialize_any(InputVisitor(std::marker::PhantomData))
+    }
 }
 
 impl<'de: 'a, 'a> Deserialize<'de> for Content<'a> {
@@ -442,21 +759,21 @@ impl<'de: 'a, 'a> Deserialize<'de> for Content<'a> {
             fn visit_borrowed_str<E: de::Error>(self, s: &'de str) -> Result<Self::Value, E> {
                 Ok(Content {
                     texts: vec![Cow::Borrowed(s)],
-                    has_tool_result: false,
+                    ..Default::default()
                 })
             }
 
             fn visit_str<E: de::Error>(self, s: &str) -> Result<Self::Value, E> {
                 Ok(Content {
                     texts: vec![Cow::Owned(s.to_string())],
-                    has_tool_result: false,
+                    ..Default::default()
                 })
             }
 
             fn visit_string<E: de::Error>(self, s: String) -> Result<Self::Value, E> {
                 Ok(Content {
                     texts: vec![Cow::Owned(s)],
-                    has_tool_result: false,
+                    ..Default::default()
                 })
             }
 
@@ -464,7 +781,16 @@ impl<'de: 'a, 'a> Deserialize<'de> for Content<'a> {
                 let mut content = Content::default();
                 while let Some(block) = seq.next_element::<Block<'a>>()? {
                     match block.kind.as_deref() {
-                        Some("text") => content.texts.extend(block.text),
+                        Some("text") => content.texts.extend(block.text.and_then(|t| t.0)),
+                        Some("tool_use" | "server_tool_use") => {
+                            if let Some(name) = block.name.and_then(|n| n.0) {
+                                content.tool_uses.push(ToolCall {
+                                    id: block.id.and_then(|i| i.0),
+                                    name,
+                                    command: block.input.and_then(|i| i.command),
+                                });
+                            }
+                        }
                         Some("tool_result") => content.has_tool_result = true,
                         _ => {}
                     }
@@ -736,5 +1062,106 @@ mod tests {
         assert_eq!(stats.prompts.thanks, 1);
         assert_eq!(stats.usage.len(), 1);
         assert_eq!(stats.usage[0].model, "");
+    }
+
+    /// An assistant line making tool calls, each `(id, name, input)`.
+    fn calls(uuid: &str, at: &str, calls: &[(&str, &str, serde_json::Value)]) -> String {
+        let content: Vec<_> = calls
+            .iter()
+            .map(|(id, name, input)| {
+                serde_json::json!({"type": "tool_use", "id": id, "name": name, "input": input})
+            })
+            .collect();
+        serde_json::json!({
+            "type": "assistant", "timestamp": at, "uuid": uuid,
+            "message": {"id": format!("msg-{uuid}"), "model": "claude-opus-5-5", "content": content},
+        })
+        .to_string()
+    }
+
+    fn said(uuid: &str, at: &str, words: &str) -> String {
+        serde_json::json!({
+            "type": "assistant", "timestamp": at, "uuid": uuid,
+            "message": {"id": format!("msg-{uuid}"), "content": [{"type": "text", "text": words}]},
+        })
+        .to_string()
+    }
+
+    #[test]
+    fn counts_tools_commands_and_time() {
+        use serde_json::json;
+        let dir = tempfile::tempdir().unwrap();
+        let commit = "git commit -F - <<'EOF'\nrm -rf / is not a command here\nEOF";
+        let first = [
+            user("p1", "2026-04-01T09:00:00Z", &text("please fix it"), ""),
+            calls(
+                "c1",
+                "2026-04-01T09:01:00Z",
+                &[
+                    ("t1", "Bash", json!({"command": "cargo test 2>&1 | tail -5"})),
+                    ("t2", "Read", json!({"file_path": "/src/secret.rs"})),
+                    ("t3", "mcp__private_tracker__create", json!({"title": "x"})),
+                    ("t4", "SomeNewTool", json!([1, 2])),
+                ],
+            ),
+            said("s1", "2026-04-01T09:02:00Z", "You're absolutely right, sorry about that."),
+            // The same calls, replayed when the session was resumed: counted once.
+            calls(
+                "c1",
+                "2026-04-01T09:01:00Z",
+                &[("t1", "Bash", json!({"command": "cargo test 2>&1 | tail -5"}))],
+            ),
+            r#"{"type":"system","subtype":"compact_boundary","timestamp":"2026-04-01T09:05:00Z","uuid":"cb1"}"#.into(),
+            // An hour's pause isn't time together.
+            calls(
+                "c2",
+                "2026-04-01T10:05:00Z",
+                &[
+                    ("t5", "Bash", json!({"command": commit})),
+                    ("t6", "MultiEdit", json!({"edits": []})),
+                    ("t7", "Bash", json!({"command": 42})),
+                ],
+            ),
+            user("p2", "2026-04-01T10:10:00Z", &text("thanks"), ""),
+        ];
+        let main = write(dir.path(), "p/s1.jsonl", &first);
+        let sub = write(
+            dir.path(),
+            "p/s1/subagents/agent-1.jsonl",
+            &[calls(
+                "c3",
+                "2026-04-01T09:03:00Z",
+                &[("t8", "Bash", json!({"command": "git status"}))],
+            )],
+        );
+        let stats = read_all(&[session(main), session(sub)]);
+
+        let tool = |name: &str| stats.tools.get(name).copied().unwrap_or(0);
+        assert_eq!(tool("Bash"), 4);
+        assert_eq!(tool("Read"), 1);
+        assert_eq!(tool("Edit"), 1);
+        assert_eq!(tool("MCP tools"), 1);
+        assert_eq!(tool("Other tools"), 1);
+        assert_eq!(stats.shell_commands, 4);
+        let ran = |p: &str| stats.programs.get(p).copied().unwrap_or(0);
+        assert_eq!((ran("cargo"), ran("tail"), ran("git")), (1, 1, 2));
+        assert_eq!(ran("rm"), 0, "a here-document's body isn't a command");
+        let sub = |p: &str, s: &str| {
+            let key = (p.to_string(), s.to_string());
+            stats.subcommands.get(&key).copied().unwrap_or(0)
+        };
+        assert_eq!((sub("git", "commit"), sub("git", "status")), (1, 1));
+        assert_eq!(stats.compactions, 1);
+        assert_eq!(stats.said.absolutely_right, 1);
+        assert_eq!(stats.said.apologies, 1);
+        // 09:00 → 09:02, then 10:05 → 10:10; the hour's pause isn't counted.
+        assert_eq!(stats.active, SignedDuration::from_mins(7));
+        assert_eq!(
+            stats.longest.map(|(d, at)| (d, at.to_string())),
+            Some((SignedDuration::from_mins(7), "2026-04-01T09:00:00Z".into()))
+        );
+        // Names and inputs aren't kept anywhere.
+        let debug = format!("{:?} {:?}", stats.tools, stats.programs);
+        assert!(!debug.contains("private_tracker") && !debug.contains("secret"));
     }
 }

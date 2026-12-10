@@ -114,24 +114,7 @@ fn main() -> Result<()> {
         return Ok(());
     };
 
-    let shell = if histories.is_empty() {
-        None
-    } else {
-        let mut histories = histories;
-        sources::mark_duplicates(&mut histories);
-        let aliases = load_aliases(&cli, home.as_deref())?;
-        Some(stats::build(
-            &histories,
-            &aliases,
-            &stats::Options {
-                year,
-                tz: tz.clone(),
-                top: cli.top,
-                home: home.clone(),
-                command_exists: Some(on_path),
-            },
-        ))
-    };
+    // Agents first: the shell side also counts the span their logs cover, to compare.
     let agents = if agent_logs.is_empty() {
         None
     } else {
@@ -149,13 +132,39 @@ fn main() -> Result<()> {
                 home: home.as_deref(),
                 pricing: &pricing,
                 now: jiff::Timestamp::now(),
+                top: cli.top,
             },
         ))
+    };
+    let window = agents.as_ref().and_then(|a| Some((a.first?, a.last?)));
+    let shell = if histories.is_empty() {
+        None
+    } else {
+        let mut histories = histories;
+        sources::mark_duplicates(&mut histories);
+        let aliases = load_aliases(&cli, home.as_deref())?;
+        Some(stats::build(
+            &histories,
+            &aliases,
+            &stats::Options {
+                year,
+                tz: tz.clone(),
+                top: cli.top,
+                home: home.clone(),
+                command_exists: Some(on_path),
+                window,
+            },
+        ))
+    };
+    let crossover = match (&shell, &agents) {
+        (Some(shell), Some(agents)) => stats::crossover::build(shell, agents),
+        _ => None,
     };
     let report = Report {
         year,
         shell,
         agents,
+        crossover,
     };
 
     if !cli.json && !cli.static_output && interactive {

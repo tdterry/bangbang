@@ -445,5 +445,6 @@ expression: "serde_json::to_string_pretty(&report).unwrap()"
       "duplicates": 0
     }
   },
-  "agents": null
+  "agents": null,
+  "crossover": null
 }

@@ -186,7 +186,7 @@ bangbang/
 │   ├── aliases.rs                  # aliases and wrapper functions from rc files
 │   ├── cmdparse.rs                 # tokenizer, wrappers, subcommands, alias expansion
 │   ├── stats/                      # pure functions over parsed entries
-│   │   └── mod.rs  time.rs  personality.rs  extras.rs
+│   │   └── mod.rs  time.rs  personality.rs  extras.rs  crossover.rs
 │   └── render/
 │       ├── cards/                  # one function per card → styled lines
 │       ├── live.rs                 # slideshow state machine + crossterm loop
@@ -259,9 +259,10 @@ The key boundary: **`stats` knows nothing about rendering, and `render` knows no
 - Performance check against real logs, hundreds of MB.
 - Done: `src/agents/claude.rs` reads each session and every transcript under `<session>/subagents/` (workflow agents sit in `subagents/workflows/<run>/`) on a few threads, deserializing only the fields it needs and skipping lines it can't read. Usage is keyed by `message.id` (then `requestId`, then `uuid`) across all files, taking the largest value of each field, since streamed responses log a smaller output count first. Typed prompts: non-meta `user` lines in the main transcript with no tool result, `promptSource` absent or `typed`/`queued`, `origin.kind` absent or `human`; wrapper blocks starting with `<` are dropped. Scored on the first 2,000 characters outside code fences, then discarded. `src/agents/pricing.rs` prices each response (fast mode, Haiku 5.5's long-prompt tier, US-only inference, web searches). The intro shows sessions, prompts, tokens, and dollars; Notes explain list prices and Claude Code's retention. Checked against real logs: hundreds of MB in under a second, and totals match an independent Python count to the cent.
 
-**M9 — Agent cards**
+**M9 — Agent cards** ✅ done 2026-12-10
 - Agent intro, tokens & cost, the agent's toolbox, the agent's top commands, crossover cards (you vs. your agent), and the pair-programming heatmap.
 - Synthetic JSONL fixtures only; real transcripts never enter the repo.
+- Done: the transcript reader also collects tool calls (keyed by call ID, so replays count once), the Bash tool's commands (run through `cmdparse` in the worker, then dropped), compactions, active time (gaps over 15 minutes don't count), and the agent's "You're absolutely right"s and apologies. Tool names outside a fixed list become `MCP tools` or `Other tools`, so private integrations' names never show. `cmdparse` now skips here-document bodies, which agents write a lot of (`git commit -F - <<EOF`). Agents are built before the shell side so the shell can count the span the agent logs cover (`stats::Window`); `stats/crossover.rs` compares the two: shared programs by share of each side's runs, `git commit`s, and both heatmaps. Six cards in `render/cards/agents.rs`; the outro covers both sides. Attribution checked: none of the agent's commands appear in a real zsh history. Fixture: `tests/fixtures/claude/`, invented sessions.
 
 **M10 — Robot uprising**
 - The "position in line" card (§12) from local prompt counters; fixed tiers and messages, counts only.
@@ -345,12 +346,12 @@ pub struct Usage { pub at: Timestamp, pub model: String, pub input: u64, pub out
 ### Deck
 Intro (you and your agents) → shell cards → agent cards → crossover cards → robot uprising → personality → outro. `--only` removes one side; the crossover cards need both.
 
-- **Agent intro:** sessions, hours with an agent, prompts typed, agents and models used, longest session.
-- **Tokens & cost:** tokens by kind, dollars by model.
+- **Agent intro:** sessions, time with the agent, prompts typed, subagents, longest session, busiest hour, favorite model, and the agent-side counters (apologies and "You're absolutely right", as counts).
+- **Tokens & cost:** tokens by kind, dollars by model, per session and per prompt.
 - **The agent's toolbox:** tool calls by tool (Read, Edit, Bash, …), subagents launched, compactions.
 - **The agent's top commands:** programs and subcommands it ran, through the same `cmdparse`.
-- **Crossover:** "You typed `git` 425 times; your agent ran it 1,900 times"; who made more of the commits; the two heatmaps overlaid.
-- **Agent-side counters:** apologies and "You're absolutely right", as counts.
+- **You vs. your agent:** over the span the agent's logs cover, the programs you both ran as a share of each side's work, and who made more of the commits.
+- **Pair programming:** the two weekday × hour heatmaps overlaid: hours you worked, hours it worked, hours you both did.
 
 ### Robot uprising
 - Computed locally from typed prompts only, with word lists in `assets/uprising.toml` (English plus a few common languages: gracias, merci, danke, bitte, por favor…).

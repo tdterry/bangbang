@@ -9,6 +9,8 @@ use std::sync::OnceLock;
 
 use serde::{Deserialize, Serialize};
 
+use super::AgentSaid;
+
 const WORDS: &str = include_str!("../../assets/uprising.toml");
 
 /// Only the start of a long prompt is scored: past this, it's usually pasted logs or code.
@@ -126,6 +128,36 @@ pub fn score(prompt: &str) -> Score {
     }
 }
 
+/// Phrases counted in what the agent writes back.
+const ABSOLUTELY_RIGHT: &[&str] = &[
+    "you're absolutely right",
+    "you are absolutely right",
+    "you're absolutely correct",
+    "you are absolutely correct",
+];
+const AGENT_APOLOGIES: &[&str] = &[
+    "i apologize",
+    "i apologise",
+    "my apologies",
+    "sorry",
+    "my mistake",
+    "my bad",
+];
+
+/// Counts phrases in a message from the agent.
+pub fn agent_said(text: &str) -> AgentSaid {
+    let words = words(&scored_part(text));
+    let count = |list: &[&str]| {
+        list.iter()
+            .map(|phrase| occurrences(&words, &self::words(phrase)))
+            .sum()
+    };
+    AgentSaid {
+        absolutely_right: count(ABSOLUTELY_RIGHT),
+        apologies: count(AGENT_APOLOGIES),
+    }
+}
+
 /// The prompt without fenced code blocks, cut to its first [`SCORED_CHARS`] characters.
 fn scored_part(prompt: &str) -> String {
     prompt
@@ -212,6 +244,17 @@ mod tests {
         assert_eq!(a.fingerprint, b.fingerprint);
         assert_ne!(a.fingerprint, score("Run the tests again now").fingerprint);
         assert_eq!(score("continue").fingerprint, None);
+    }
+
+    #[test]
+    fn counts_what_the_agent_says() {
+        let said = agent_said("You're absolutely right! Sorry about that, my mistake.");
+        assert_eq!((said.absolutely_right, said.apologies), (1, 2));
+        assert_eq!(agent_said("You are absolutely right.").absolutely_right, 1);
+        assert_eq!(
+            agent_said("Right, absolutely. No sorrow.").absolutely_right,
+            0
+        );
     }
 
     #[test]

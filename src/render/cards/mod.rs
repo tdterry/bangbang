@@ -13,8 +13,11 @@ use ratatui::widgets::{Block, Padding, Paragraph, Widget};
 use unicode_width::UnicodeWidthStr;
 
 use super::theme::{Glyphs, Theme, color};
+use crate::agents::AgentReport;
+use crate::stats::crossover::Crossover;
 use crate::stats::{Report, ShellReport};
 
+mod agents;
 mod extras;
 mod rankings;
 mod summary;
@@ -76,6 +79,12 @@ pub enum Card {
     Pipes,
     Oops,
     NewThisYear,
+    AgentIntro,
+    Tokens,
+    Toolbox,
+    AgentCommands,
+    YouVsAgent,
+    PairProgramming,
     Personality,
     Outro,
     Notes,
@@ -84,8 +93,31 @@ pub enum Card {
 /// The cards this report has something to say on, in the order they're shown.
 pub fn deck(report: &Report) -> Vec<Card> {
     let mut deck = vec![Card::Intro];
-    if let Some(shell) = &report.shell {
+    let shell = report.shell.as_ref().filter(|s| s.totals.commands > 0);
+    let agents = report.agents.as_ref().filter(|a| a.sessions > 0);
+    if let Some(shell) = shell {
         shell_deck(shell, &mut deck);
+    }
+    if let Some(agents) = agents {
+        deck.push(Card::AgentIntro);
+        if agents.tokens.total() > 0 {
+            deck.push(Card::Tokens);
+        }
+        if agents.tool_calls > 0 {
+            deck.push(Card::Toolbox);
+        }
+        if !agents.top_programs.is_empty() {
+            deck.push(Card::AgentCommands);
+        }
+    }
+    if report.crossover.is_some() {
+        deck.extend([Card::YouVsAgent, Card::PairProgramming]);
+    }
+    if shell.is_some_and(|s| s.personality.is_some()) {
+        deck.push(Card::Personality);
+    }
+    if shell.is_some() || agents.is_some() {
+        deck.push(Card::Outro);
     }
     // Whether there are notes doesn't depend on the time zone they're shown in.
     if !notes(report, &TimeZone::UTC).is_empty() {
@@ -94,31 +126,34 @@ pub fn deck(report: &Report) -> Vec<Card> {
     deck
 }
 
+/// `Claude Code's`, or `Your agents'` with more than one.
+fn possessive(report: &Report) -> String {
+    report
+        .agents
+        .as_ref()
+        .map_or_else(|| "Your agents'".into(), agents::possessive)
+}
+
+/// The shell cards, up to the personality and outro, which come after the agents'.
 fn shell_deck(report: &ShellReport, deck: &mut Vec<Card>) {
-    if report.totals.commands > 0 {
-        if !report.top_programs.is_empty() {
-            deck.extend([Card::NumberOne, Card::TopCommands]);
+    if !report.top_programs.is_empty() {
+        deck.extend([Card::NumberOne, Card::TopCommands]);
+    }
+    if !report.top_subcommands.is_empty() {
+        deck.push(Card::TopSubcommands);
+    }
+    if report.time.is_some() {
+        deck.extend([Card::WhenYouType, Card::YourYear, Card::BigDays]);
+    }
+    for (card, has) in [
+        (Card::Habits, extras::has_habits as fn(&ShellReport) -> bool),
+        (Card::Pipes, extras::has_pipes),
+        (Card::Oops, extras::has_oops),
+        (Card::NewThisYear, extras::has_new_this_year),
+    ] {
+        if has(report) {
+            deck.push(card);
         }
-        if !report.top_subcommands.is_empty() {
-            deck.push(Card::TopSubcommands);
-        }
-        if report.time.is_some() {
-            deck.extend([Card::WhenYouType, Card::YourYear, Card::BigDays]);
-        }
-        for (card, has) in [
-            (Card::Habits, extras::has_habits as fn(&ShellReport) -> bool),
-            (Card::Pipes, extras::has_pipes),
-            (Card::Oops, extras::has_oops),
-            (Card::NewThisYear, extras::has_new_this_year),
-        ] {
-            if has(report) {
-                deck.push(card);
-            }
-        }
-        if report.personality.is_some() {
-            deck.push(Card::Personality);
-        }
-        deck.push(Card::Outro);
     }
 }
 
@@ -136,6 +171,18 @@ impl Card {
             Card::Pipes => "Pipes".into(),
             Card::Oops => "Oops".into(),
             Card::NewThisYear => "New this year".into(),
+            Card::AgentIntro => match report.agents.as_ref().and_then(agents::agent_name) {
+                Some(name) => format!("You and {name}"),
+                None => "Your coding agents".into(),
+            },
+            Card::Tokens => "Tokens & cost".into(),
+            Card::Toolbox => format!("{} toolbox", possessive(report)),
+            Card::AgentCommands => format!("{} top commands", possessive(report)),
+            Card::YouVsAgent => match report.agents.as_ref().and_then(agents::agent_name) {
+                Some(name) => format!("You vs. {name}"),
+                None => "You vs. your agents".into(),
+            },
+            Card::PairProgramming => "Pair programming".into(),
             Card::Personality => "Your shell personality".into(),
             Card::Outro => "See you next year".into(),
             Card::Notes => "Notes".into(),
@@ -152,8 +199,27 @@ impl Card {
                 .map(|s| card(s, width, ctx))
                 .unwrap_or_default()
         };
+        type AgentCard = fn(&AgentReport, usize, &Ctx) -> Vec<Line<'static>>;
+        let agent = |card: AgentCard| {
+            report
+                .agents
+                .as_ref()
+                .map(|a| card(a, width, ctx))
+                .unwrap_or_default()
+        };
+        type CrossoverCard = fn(&Crossover, &AgentReport, usize, &Ctx) -> Vec<Line<'static>>;
+        let crossover = |card: CrossoverCard| match (&report.crossover, &report.agents) {
+            (Some(c), Some(a)) => card(c, a, width, ctx),
+            _ => Vec::new(),
+        };
         let lines = match self {
             Card::Intro => summary::intro(report, width, ctx),
+            Card::AgentIntro => agent(agents::intro),
+            Card::Tokens => agent(agents::tokens),
+            Card::Toolbox => agent(agents::toolbox),
+            Card::AgentCommands => agent(agents::commands),
+            Card::YouVsAgent => crossover(agents::you_vs_agent),
+            Card::PairProgramming => crossover(agents::pair_programming),
             Card::NumberOne => shell(rankings::number_one),
             Card::TopCommands => shell(rankings::top_commands),
             Card::TopSubcommands => shell(rankings::top_subcommands),
@@ -165,7 +231,7 @@ impl Card {
             Card::Oops => shell(extras::oops),
             Card::NewThisYear => shell(extras::new_this_year),
             Card::Personality => shell(summary::personality),
-            Card::Outro => shell(summary::outro),
+            Card::Outro => summary::outro(report, width, ctx),
             Card::Notes => summary::notes_card(report, width, ctx),
         };
         lines

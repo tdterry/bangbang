@@ -16,6 +16,7 @@ use crate::aliases::Aliases;
 use crate::cmdparse::{self, SimpleCommand};
 use crate::sources::{History, Shell, display_path};
 
+pub mod crossover;
 mod extras;
 mod personality;
 mod time;
@@ -35,6 +36,9 @@ pub struct Options {
     /// Whether a program is installed, so it isn't mistaken for a typo. `None` skips the
     /// check, which keeps tests independent of the machine.
     pub command_exists: Option<fn(&str) -> bool>,
+    /// A span to count separately, for comparing with your coding agents over the time
+    /// their logs cover.
+    pub window: Option<(Timestamp, Timestamp)>,
 }
 
 /// The whole recap: your shell history and your coding agents. Either side can be left out,
@@ -44,6 +48,8 @@ pub struct Report {
     pub year: i16,
     pub shell: Option<ShellReport>,
     pub agents: Option<AgentReport>,
+    /// You and your agents side by side; needs both.
+    pub crossover: Option<crossover::Crossover>,
 }
 
 /// What your shell history says about the year.
@@ -62,6 +68,19 @@ pub struct ShellReport {
     pub personality: Option<Personality>,
     pub extras: Extras,
     pub data_quality: DataQuality,
+    /// Counts within [`Options::window`]. Feeds the crossover cards; not reported itself.
+    #[serde(skip)]
+    pub window: Option<Window>,
+}
+
+/// What you typed within a span of time.
+#[derive(Debug, Clone, Default)]
+pub struct Window {
+    pub commands: usize,
+    pub programs: HashMap<String, usize>,
+    pub subcommands: HashMap<(String, String), usize>,
+    /// Commands by weekday (Monday first) and hour.
+    pub heatmap: [[usize; 24]; 7],
 }
 
 #[derive(Debug, Clone, Serialize)]
@@ -199,6 +218,31 @@ pub fn build(histories: &[History], aliases: &Aliases, opts: &Options) -> ShellR
         });
     }
 
+    let window = opts.window.map(|(from, to)| {
+        let mut window = Window::default();
+        for c in &counted {
+            let (Some(at), Some(when)) = (c.at, c.when) else {
+                continue;
+            };
+            if at < from || at > to {
+                continue;
+            }
+            window.commands += 1;
+            let day = when.weekday().to_monday_zero_offset() as usize;
+            window.heatmap[day][when.hour() as usize] += 1;
+            for command in &c.commands {
+                if let Some(sub) = &command.subcommand {
+                    *window
+                        .subcommands
+                        .entry((command.program.clone(), sub.clone()))
+                        .or_default() += 1;
+                }
+                *window.programs.entry(command.program.clone()).or_default() += 1;
+            }
+        }
+        window
+    });
+
     let mut programs: HashMap<String, usize> = HashMap::new();
     let mut subcommands: HashMap<(String, String), usize> = HashMap::new();
     let mut programs_run = 0;
@@ -248,11 +292,12 @@ pub fn build(histories: &[History], aliases: &Aliases, opts: &Options) -> ShellR
         personality,
         extras,
         data_quality: quality,
+        window,
     }
 }
 
 /// Sorts `(name, count, out_of)` by count, then name, and keeps the first `top`.
-fn rank(mut items: Vec<(String, usize, usize)>, top: usize) -> Vec<Ranked> {
+pub fn rank(mut items: Vec<(String, usize, usize)>, top: usize) -> Vec<Ranked> {
     items.sort_by(|a, b| b.1.cmp(&a.1).then_with(|| a.0.cmp(&b.0)));
     items.truncate(top);
     items
@@ -294,6 +339,7 @@ mod tests {
             top: 10,
             home: None,
             command_exists: None,
+            window: None,
         }
     }
 

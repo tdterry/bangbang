@@ -228,6 +228,7 @@ impl Glyphs {
             .replace('→', "->")
             .replace('·', "-")
             .replace('×', "x")
+            .replace(['\u{201c}', '\u{201d}'], "\"")
     }
 }
 

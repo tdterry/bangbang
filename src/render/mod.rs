@@ -58,9 +58,11 @@ pub fn compact(n: u64) -> String {
     n.to_string()
 }
 
-/// `412.37` → `$412`, `33.15` → `$33.15`, `1234.5` → `$1,235`.
+/// `412.37` → `$412`, `33.15` → `$33.15`, `1234.5` → `$1,235`, `0.001` → `<$0.01`.
 pub fn dollars(usd: f64) -> String {
-    if usd >= 100.0 {
+    if usd > 0.0 && usd < 0.005 {
+        "<$0.01".into()
+    } else if usd >= 100.0 {
         format!("${}", thousands(usd.round() as usize))
     } else {
         format!("${usd:.2}")
@@ -96,6 +98,8 @@ mod tests {
     fn dollar_amounts() {
         assert_eq!(dollars(0.0), "$0.00");
         assert_eq!(dollars(0.26), "$0.26");
+        assert_eq!(dollars(0.004), "<$0.01");
+        assert_eq!(dollars(0.005), "$0.01");
         assert_eq!(dollars(33.149), "$33.15");
         assert_eq!(dollars(412.37), "$412");
         assert_eq!(dollars(12_345.5), "$12,346");

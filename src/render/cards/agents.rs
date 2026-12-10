@@ -1,0 +1,675 @@
+//! Cards about your coding agents, and you and your agents side by side.
+
+use ratatui::style::Style;
+use ratatui::text::{Line, Span};
+
+use super::rankings::{Names, ranking};
+use super::{Ctx, bar, hour_label, truncate};
+use crate::agents::AgentReport;
+use crate::render::banner::gradient;
+use crate::render::theme::{along, color};
+use crate::render::{compact, dollars, thousands};
+use crate::stats::crossover::Crossover;
+
+const WEEKDAYS: [&str; 7] = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
+const WEEKDAY_NAMES: [&str; 7] = [
+    "Mondays",
+    "Tuesdays",
+    "Wednesdays",
+    "Thursdays",
+    "Fridays",
+    "Saturdays",
+    "Sundays",
+];
+const BAR_WIDTH: usize = 24;
+
+/// The agent's name when there's one with sessions, e.g. `Claude Code`.
+pub(super) fn agent_name(agents: &AgentReport) -> Option<&'static str> {
+    let mut active = agents.sources.iter().filter(|s| s.sessions > 0);
+    match (active.next(), active.next()) {
+        (Some(one), None) => Some(one.agent.name()),
+        _ => None,
+    }
+}
+
+/// `Claude Code's` or `Your agents'`, for titles.
+pub(super) fn possessive(agents: &AgentReport) -> String {
+    match agent_name(agents) {
+        Some(name) => format!("{name}'s"),
+        None => "Your agents'".into(),
+    }
+}
+
+/// `Claude Code` or `your agents`, mid-sentence.
+fn called(agents: &AgentReport) -> &'static str {
+    agent_name(agents).unwrap_or("your agents")
+}
+
+fn plural(n: usize, one: &str, many: &str) -> String {
+    format!("{} {}", thousands(n), if n == 1 { one } else { many })
+}
+
+/// `22%`, or `<1%` for a sliver that would round to nothing.
+fn percent(share: f32) -> String {
+    if share > 0.0 && share < 0.005 {
+        "<1%".into()
+    } else {
+        format!("{:.0}%", share * 100.0)
+    }
+}
+
+/// `once`, `twice`, `3 times`.
+fn times(n: usize) -> String {
+    match n {
+        1 => "once".into(),
+        2 => "twice".into(),
+        n => plural(n, "time", "times"),
+    }
+}
+
+/// `45 minutes`, `1 hour`, `8.7 hours`, `1,204 hours`.
+pub(super) fn duration(minutes: usize) -> String {
+    if minutes < 60 {
+        return plural(minutes, "minute", "minutes");
+    }
+    let hours = minutes as f64 / 60.0;
+    if hours >= 10.0 {
+        return plural(hours.round() as usize, "hour", "hours");
+    }
+    match format!("{hours:.1}").trim_end_matches(".0") {
+        "1" => "1 hour".into(),
+        h => format!("{h} hours"),
+    }
+}
+
+/// Labeled rows, labels dimmed and aligned.
+fn rows(rows: Vec<(&str, Vec<Span<'static>>)>, ctx: &Ctx) -> Vec<Line<'static>> {
+    let label_width = rows.iter().map(|(l, _)| l.len()).max().unwrap_or(0);
+    rows.into_iter()
+        .map(|(label, value)| {
+            let mut spans = vec![Span::styled(format!("{label:<label_width$}  "), ctx.dim())];
+            spans.extend(value);
+            Line::from(spans)
+        })
+        .collect()
+}
+
+/// The busiest cell of a weekday × hour grid.
+fn peak(heatmap: &[[usize; 24]; 7]) -> Option<(usize, u8)> {
+    let mut best = None;
+    let mut most = 0;
+    for (day, hours) in heatmap.iter().enumerate() {
+        for (hour, &n) in hours.iter().enumerate() {
+            if n > most {
+                most = n;
+                best = Some((day, hour as u8));
+            }
+        }
+    }
+    best
+}
+
+/// Sessions, time together, prompts, the longest session, the favorite model, and what
+/// the agent kept saying.
+pub(super) fn intro(agents: &AgentReport, width: usize, ctx: &Ctx) -> Vec<Line<'static>> {
+    let mut lines = vec![
+        Line::from(vec![
+            Span::styled(
+                thousands(ctx.tween(agents.sessions)),
+                ctx.strong(ctx.theme.accent2),
+            ),
+            Span::styled(
+                if agents.sessions == 1 {
+                    " session"
+                } else {
+                    " sessions"
+                },
+                ctx.text(),
+            ),
+            Span::styled(ctx.glyphs.separator.to_string(), ctx.dim()),
+            Span::styled(
+                duration(ctx.tween((agents.active_hours * 60.0).round() as usize)),
+                ctx.strong(ctx.theme.accent),
+            ),
+            Span::styled(" together", ctx.text()),
+        ]),
+        Line::from(vec![
+            Span::styled(
+                thousands(ctx.tween(agents.prompts.prompts)),
+                ctx.strong(ctx.theme.cool),
+            ),
+            Span::styled(" prompts from you", ctx.text()),
+            Span::styled(ctx.glyphs.separator.to_string(), ctx.dim()),
+            Span::styled(
+                thousands(ctx.tween(agents.subagents)),
+                ctx.strong(ctx.theme.cool),
+            ),
+            Span::styled(
+                if agents.subagents == 1 {
+                    " subagent"
+                } else {
+                    " subagents"
+                },
+                ctx.text(),
+            ),
+        ]),
+        Line::default(),
+    ];
+
+    let mut facts: Vec<(&str, Vec<Span<'static>>)> = Vec::new();
+    if let Some(longest) = &agents.longest_session {
+        facts.push((
+            "Longest session",
+            vec![
+                Span::styled(
+                    duration((longest.hours * 60.0).round() as usize),
+                    ctx.strong(ctx.theme.accent),
+                ),
+                Span::styled(
+                    format!(
+                        ", {}",
+                        longest
+                            .start
+                            .to_zoned_datetime(ctx.tz.clone())
+                            .strftime("%b %-d")
+                    ),
+                    ctx.text(),
+                ),
+            ],
+        ));
+    }
+    if let Some((day, hour)) = peak(&agents.heatmap) {
+        facts.push((
+            "Busiest hour",
+            vec![
+                Span::styled(hour_label(hour), ctx.strong(ctx.theme.accent)),
+                Span::styled(format!(" on {}", WEEKDAY_NAMES[day]), ctx.text()),
+            ],
+        ));
+    }
+    let responses: usize = agents.models.iter().map(|m| m.responses).sum();
+    // Models are listed by cost, so on a tie the pricier one wins.
+    let favorite = agents.models.iter().reduce(|best, m| {
+        if m.responses > best.responses {
+            m
+        } else {
+            best
+        }
+    });
+    if let Some(top) = favorite
+        && responses > 0
+    {
+        facts.push((
+            "Favorite model",
+            vec![
+                Span::styled(
+                    truncate(&top.name, width.saturating_sub(30), ctx.glyphs),
+                    ctx.strong(ctx.theme.accent2),
+                ),
+                Span::styled(
+                    format!(
+                        " ({}% of replies)",
+                        (top.responses * 100 + responses / 2) / responses
+                    ),
+                    ctx.dim(),
+                ),
+            ],
+        ));
+    }
+    lines.extend(rows(facts, ctx));
+
+    let said = agents.said;
+    if agents.sessions > 0 {
+        lines.push(Line::default());
+        let right = match said.absolutely_right {
+            0 => "It never once told you \u{201c}You're absolutely right.\u{201d}".to_string(),
+            n => format!(
+                "It told you \u{201c}You're absolutely right\u{201d} {}.",
+                times(n)
+            ),
+        };
+        let sorry = match said.apologies {
+            0 => "It never apologized.".to_string(),
+            n => format!("It apologized {}.", times(n)),
+        };
+        lines.push(Line::styled(ctx.glyphs.clean(&right), ctx.dim()));
+        lines.push(Line::styled(sorry, ctx.dim()));
+    }
+    lines
+}
+
+/// Tokens by kind, then dollars by model.
+pub(super) fn tokens(agents: &AgentReport, width: usize, ctx: &Ctx) -> Vec<Line<'static>> {
+    let t = agents.tokens;
+    let mut lines = vec![Line::from(vec![
+        Span::styled(
+            compact(ctx.tween(t.total() as usize) as u64),
+            ctx.strong(ctx.theme.cool),
+        ),
+        Span::styled(" tokens", ctx.text()),
+        Span::styled(ctx.glyphs.separator.to_string(), ctx.dim()),
+        Span::styled(
+            dollars(ctx.tween((agents.cost.usd * 100.0).round() as usize) as f64 / 100.0),
+            ctx.strong(ctx.theme.accent),
+        ),
+        Span::styled(" at API list prices", ctx.text()),
+    ])];
+    lines.push(Line::default());
+
+    let kinds = [
+        ("Cache reads", t.cache_read),
+        ("Cache writes", t.cache_write_5m + t.cache_write_1h),
+        ("Output", t.output),
+        ("Input", t.input),
+    ];
+    let max = kinds.iter().map(|(_, n)| *n).max().unwrap_or(0).max(1);
+    let label_width = 14;
+    let bar_width = width.saturating_sub(label_width + 8).clamp(4, BAR_WIDTH);
+    for (i, (label, n)) in kinds.into_iter().enumerate() {
+        let fraction = n as f32 / max as f32 * ctx.eased();
+        lines.push(Line::from(vec![
+            Span::styled(format!("{label:<label_width$}"), ctx.text()),
+            Span::styled(
+                format!("{:<bar_width$}  ", bar(fraction, bar_width, ctx.glyphs)),
+                Style::new().fg(along(&ctx.theme.ranks, i as f32 / 3.0)),
+            ),
+            Span::styled(compact(n), ctx.bold()),
+        ]));
+    }
+
+    let priced: Vec<_> = agents.models.iter().filter(|m| m.usd.is_some()).collect();
+    if !priced.is_empty() {
+        lines.push(Line::default());
+        let max = priced
+            .iter()
+            .filter_map(|m| m.usd)
+            .fold(0.0_f64, f64::max)
+            .max(0.01);
+        let name_width = agents
+            .models
+            .iter()
+            .map(|m| m.name.chars().count())
+            .max()
+            .unwrap_or(0)
+            .min(20);
+        let bar_width = width.saturating_sub(name_width + 11).clamp(4, BAR_WIDTH);
+        for (i, model) in agents.models.iter().enumerate() {
+            let name = truncate(&model.name, name_width, ctx.glyphs);
+            let mut spans = vec![Span::styled(format!("{name:<name_width$}  "), ctx.text())];
+            match model.usd {
+                Some(usd) => {
+                    let fraction = (usd / max) as f32 * ctx.eased();
+                    spans.push(Span::styled(
+                        format!("{:<bar_width$}  ", bar(fraction, bar_width, ctx.glyphs)),
+                        Style::new().fg(along(
+                            &ctx.theme.ranks,
+                            i as f32 / agents.models.len().max(2) as f32,
+                        )),
+                    ));
+                    // Costs are rounded to cents; a few tokens still cost something.
+                    let shown = if usd == 0.0 && model.tokens.total() > 0 {
+                        "<$0.01".to_string()
+                    } else {
+                        dollars(usd)
+                    };
+                    spans.push(Span::styled(shown, ctx.bold()));
+                }
+                None => spans.push(Span::styled(
+                    format!("{} tokens, no listed price", compact(model.tokens.total())),
+                    ctx.dim(),
+                )),
+            }
+            lines.push(Line::from(spans));
+        }
+    }
+
+    if agents.sessions > 0 && agents.cost.usd > 0.0 {
+        lines.push(Line::default());
+        let per_session = agents.cost.usd / agents.sessions as f64;
+        let mut text = format!("About {} a session", dollars(per_session));
+        if agents.prompts.prompts > 0 {
+            text.push_str(&format!(
+                ", {} a prompt",
+                dollars(agents.cost.usd / agents.prompts.prompts as f64)
+            ));
+        }
+        text.push('.');
+        lines.push(Line::styled(text, ctx.dim()));
+    }
+    lines
+}
+
+/// Tool calls by tool, then subagents and compactions.
+pub(super) fn toolbox(agents: &AgentReport, width: usize, ctx: &Ctx) -> Vec<Line<'static>> {
+    let mut lines = vec![
+        Line::from(vec![
+            Span::styled(
+                thousands(ctx.tween(agents.tool_calls)),
+                ctx.strong(ctx.theme.accent),
+            ),
+            Span::styled(" tool calls", ctx.text()),
+        ]),
+        Line::default(),
+    ];
+    lines.extend(ranking(&agents.tools, width, Names::Programs, ctx));
+    lines.push(Line::default());
+    lines.push(Line::styled(
+        format!(
+            "{} launched {}{}.",
+            called_capitalized(agents),
+            plural(agents.subagents, "subagent", "subagents"),
+            match agents.compactions {
+                0 => String::new(),
+                n => format!(" and compacted its memory {}", times(n)),
+            }
+        ),
+        ctx.dim(),
+    ));
+    lines
+}
+
+fn called_capitalized(agents: &AgentReport) -> &'static str {
+    agent_name(agents).unwrap_or("Your agents")
+}
+
+/// The programs in the shell commands the agent ran, then its favorite subcommands.
+pub(super) fn commands(agents: &AgentReport, width: usize, ctx: &Ctx) -> Vec<Line<'static>> {
+    let mut lines = vec![
+        Line::from(vec![
+            Span::styled(
+                thousands(ctx.tween(agents.shell_commands)),
+                ctx.strong(ctx.theme.accent),
+            ),
+            Span::styled(" shell commands", ctx.text()),
+        ]),
+        Line::default(),
+    ];
+    lines.extend(ranking(&agents.top_programs, width, Names::Programs, ctx));
+    let subcommands: Vec<_> = agents.top_subcommands.iter().take(3).cloned().collect();
+    if !subcommands.is_empty() {
+        lines.push(Line::default());
+        lines.push(Line::styled("Favorite subcommands", ctx.dim()));
+        lines.extend(ranking(&subcommands, width, Names::Subcommands, ctx));
+    }
+    lines
+}
+
+/// Programs you both ran over the same weeks, side by side, and who committed more.
+pub(super) fn you_vs_agent(
+    c: &Crossover,
+    agents: &AgentReport,
+    width: usize,
+    ctx: &Ctx,
+) -> Vec<Line<'static>> {
+    let day = |t: jiff::Timestamp| {
+        t.to_zoned_datetime(ctx.tz.clone())
+            .strftime("%b %-d")
+            .to_string()
+    };
+    let name = called(agents);
+    let mut lines = vec![
+        Line::styled(
+            format!("{} {} {}", day(c.from), ctx.glyphs.arrow, day(c.to)),
+            ctx.dim(),
+        ),
+        Line::from(vec![
+            Span::styled("You typed ", ctx.text()),
+            Span::styled(thousands(ctx.tween(c.you)), ctx.strong(ctx.theme.accent)),
+            Span::styled(" commands. ", ctx.text()),
+            Span::styled(format!("{} ran ", capitalize(name)), ctx.text()),
+            Span::styled(thousands(ctx.tween(c.agent)), ctx.strong(ctx.theme.cool)),
+            Span::styled(".", ctx.text()),
+        ]),
+        Line::default(),
+    ];
+
+    if !c.programs.is_empty() {
+        let you_share = |n: usize| n as f32 / c.you_runs.max(1) as f32;
+        let agent_share = |n: usize| n as f32 / c.agent_runs.max(1) as f32;
+        let max = c
+            .programs
+            .iter()
+            .flat_map(|p| [you_share(p.you), agent_share(p.agent)])
+            .fold(0.0_f32, f32::max)
+            .max(f32::EPSILON);
+        let name_width = c
+            .programs
+            .iter()
+            .map(|p| p.name.chars().count())
+            .max()
+            .unwrap_or(0)
+            .clamp(3, 12);
+        // Name, then a bar and a percentage for each of you.
+        let column = (width.saturating_sub(name_width + 2) / 2).max(10);
+        let bar_width = column.saturating_sub(8).min(BAR_WIDTH);
+        lines.push(Line::styled(
+            "Share of the programs each of you ran:",
+            ctx.dim(),
+        ));
+        lines.push(Line::from(vec![
+            Span::raw(" ".repeat(name_width + 2)),
+            Span::styled(format!("{:<column$}", "you"), ctx.strong(ctx.theme.accent)),
+            Span::styled(
+                truncate(&agent_label(agents), column, ctx.glyphs),
+                ctx.strong(ctx.theme.cool),
+            ),
+        ]));
+        for p in &c.programs {
+            let side = |share: f32, color| {
+                let fraction = share / max * ctx.eased();
+                vec![
+                    Span::styled(
+                        format!("{:<bar_width$} ", bar(fraction, bar_width, ctx.glyphs)),
+                        Style::new().fg(color),
+                    ),
+                    Span::styled(
+                        format!(
+                            "{:<w$}",
+                            percent(share),
+                            w = column - bar_width - 1
+                        ),
+                        ctx.text(),
+                    ),
+                ]
+            };
+            let mut spans = vec![Span::styled(
+                format!(
+                    "{:<name_width$}  ",
+                    truncate(&p.name, name_width, ctx.glyphs)
+                ),
+                ctx.bold(),
+            )];
+            spans.extend(side(you_share(p.you), color(ctx.theme.accent)));
+            spans.extend(side(agent_share(p.agent), color(ctx.theme.cool)));
+            lines.push(Line::from(spans));
+        }
+    }
+
+    let commits = &c.commits;
+    if let Some(percent) = (commits.you.max(commits.agent) * 100
+        + (commits.you + commits.agent) / 2)
+        .checked_div(commits.you + commits.agent)
+    {
+        lines.push(Line::default());
+        lines.push(Line::from(vec![
+            Span::styled("Commits: ", ctx.text()),
+            Span::styled(
+                format!("you {}", thousands(commits.you)),
+                ctx.strong(ctx.theme.accent),
+            ),
+            Span::styled(ctx.glyphs.separator.to_string(), ctx.dim()),
+            Span::styled(
+                format!("{} {}", agent_label(agents), thousands(commits.agent)),
+                ctx.strong(ctx.theme.cool),
+            ),
+        ]));
+        let verdict = match commits.you.cmp(&commits.agent) {
+            std::cmp::Ordering::Equal => "You split them evenly.".to_string(),
+            std::cmp::Ordering::Less => format!("{} made {percent}% of them.", capitalize(name)),
+            std::cmp::Ordering::Greater => format!("You made {percent}% of them."),
+        };
+        lines.push(Line::styled(verdict, ctx.dim()));
+    }
+    lines
+}
+
+fn agent_label(agents: &AgentReport) -> String {
+    agent_name(agents).unwrap_or("agents").to_string()
+}
+
+fn capitalize(s: &str) -> String {
+    let mut chars = s.chars();
+    match chars.next() {
+        Some(first) => first.to_uppercase().chain(chars).collect(),
+        None => String::new(),
+    }
+}
+
+/// When each of you works, on one weekday × hour grid.
+pub(super) fn pair_programming(
+    c: &Crossover,
+    agents: &AgentReport,
+    width: usize,
+    ctx: &Ctx,
+) -> Vec<Line<'static>> {
+    let shades = ctx.glyphs.shades;
+    let (you_glyph, agent_glyph, both_glyph) = (shades[0], shades[1], shades[3]);
+    let theme = ctx.theme;
+    // A side counts as busy in an hour that has at least an eighth of its busiest hour's
+    // activity, so stray commands don't paint the whole week.
+    let you_grid = busy_hours(&c.you_heatmap);
+    let agent_grid = busy_hours(&c.agent_heatmap);
+    let you_busy = |day: usize, hour: usize| you_grid[day][hour];
+    let agent_busy = |day: usize, hour: usize| agent_grid[day][hour];
+    let cell = if width >= 4 + 48 { 2 } else { 1 };
+
+    let mut lines = Vec::new();
+    let mut axis = String::from("    ");
+    for hour in (0..24u8).step_by(6) {
+        let label = if cell == 2 {
+            hour_label(hour)
+        } else {
+            hour.to_string()
+        };
+        axis.push_str(&format!("{label:<w$}", w = 6 * cell));
+    }
+    lines.push(Line::styled(axis.trim_end().to_string(), ctx.dim()));
+
+    let (mut both_hours, mut you_hours, mut agent_hours) = (0, 0, 0);
+    for (day, name) in WEEKDAYS.iter().enumerate() {
+        let mut spans = vec![Span::styled(format!("{name} "), ctx.dim())];
+        for hour in 0..24 {
+            let (you, agent) = (you_busy(day, hour), agent_busy(day, hour));
+            both_hours += usize::from(you && agent);
+            you_hours += usize::from(you && !agent);
+            agent_hours += usize::from(agent && !you);
+            let wave = (day + hour) as f32 / (7 + 24) as f32;
+            let (glyph, style) = match (you, agent) {
+                _ if ctx.progress < wave => (ctx.glyphs.empty, ctx.dim()),
+                (true, true) => (both_glyph, Style::new().fg(color(theme.accent2))),
+                (true, false) => (you_glyph, Style::new().fg(color(theme.accent))),
+                (false, true) => (agent_glyph, Style::new().fg(color(theme.cool))),
+                (false, false) => (ctx.glyphs.empty, ctx.dim()),
+            };
+            let text: String = std::iter::once(glyph)
+                .chain(std::iter::repeat_n(
+                    if glyph == ctx.glyphs.empty {
+                        ' '
+                    } else {
+                        glyph
+                    },
+                    cell - 1,
+                ))
+                .collect();
+            spans.push(Span::styled(text, style));
+        }
+        lines.push(Line::from(spans));
+    }
+
+    let label = agent_label(agents);
+    lines.push(Line::default());
+    lines.push(Line::from(vec![
+        Span::styled(
+            format!("{you_glyph}{you_glyph} "),
+            Style::new().fg(color(theme.accent)),
+        ),
+        Span::styled("you   ", ctx.text()),
+        Span::styled(
+            format!("{agent_glyph}{agent_glyph} "),
+            Style::new().fg(color(theme.cool)),
+        ),
+        Span::styled(format!("{label}   "), ctx.text()),
+        Span::styled(
+            format!("{both_glyph}{both_glyph} "),
+            Style::new().fg(color(theme.accent2)),
+        ),
+        Span::styled("both", ctx.text()),
+    ]));
+    lines.push(Line::default());
+    let title = if both_hours >= you_hours.max(agent_hours) {
+        "Joined at the hip"
+    } else if agent_hours > you_hours * 2 {
+        "It never clocks out"
+    } else if you_hours > agent_hours * 2 {
+        "Hands on the keyboard"
+    } else {
+        "Tag team"
+    };
+    lines.push(Line::from(gradient(title, &theme.title, true)));
+    lines.push(Line::styled(
+        format!(
+            "You worked side by side in {} of the week's 168 hours; {} kept going in {} more.",
+            both_hours,
+            called(agents),
+            agent_hours
+        ),
+        ctx.dim(),
+    ));
+    lines
+}
+
+/// Hours with at least an eighth of the busiest hour's activity, so a few stray commands
+/// don't paint the whole week.
+fn busy_hours(heatmap: &[[usize; 24]; 7]) -> [[bool; 24]; 7] {
+    let max = heatmap.iter().flatten().copied().max().unwrap_or(0);
+    let threshold = max.div_ceil(8).max(1);
+    let mut busy = [[false; 24]; 7];
+    for (day, hours) in heatmap.iter().enumerate() {
+        for (hour, &n) in hours.iter().enumerate() {
+            busy[day][hour] = n >= threshold;
+        }
+    }
+    busy
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn durations_read_naturally() {
+        assert_eq!(duration(0), "0 minutes");
+        assert_eq!(duration(1), "1 minute");
+        assert_eq!(duration(45), "45 minutes");
+        assert_eq!(duration(60), "1 hour");
+        assert_eq!(duration(62), "1 hour");
+        assert_eq!(duration(522), "8.7 hours");
+        assert_eq!(duration(2836), "47 hours");
+        assert_eq!(duration(72_000), "1,200 hours");
+        assert_eq!(times(1), "once");
+        assert_eq!(times(2), "twice");
+        assert_eq!(times(19), "19 times");
+    }
+
+    #[test]
+    fn busy_hours_ignore_stray_activity() {
+        let mut heatmap = [[0; 24]; 7];
+        heatmap[1][16] = 80;
+        heatmap[1][17] = 10;
+        heatmap[6][3] = 9;
+        let busy = busy_hours(&heatmap);
+        assert!(busy[1][16] && busy[1][17]);
+        assert!(!busy[6][3] && !busy[0][0]);
+        assert_eq!(busy_hours(&[[0; 24]; 7]), [[false; 24]; 7]);
+    }
+}

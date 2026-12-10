@@ -544,6 +544,7 @@ mod tests {
             top: 10,
             home: None,
             command_exists: exists,
+            window: None,
         }
     }
 

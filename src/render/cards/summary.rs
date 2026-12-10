@@ -189,7 +189,60 @@ pub(super) fn personality(report: &ShellReport, width: usize, ctx: &Ctx) -> Vec<
     lines
 }
 
-pub(super) fn outro(report: &ShellReport, width: usize, ctx: &Ctx) -> Vec<Line<'static>> {
+pub(super) fn outro(report: &Report, width: usize, ctx: &Ctx) -> Vec<Line<'static>> {
+    let shell = report.shell.as_ref().filter(|s| s.totals.commands > 0);
+    let mut rows = shell.map(shell_rows).unwrap_or_default();
+    if let Some(agents) = report.agents.as_ref().filter(|a| a.sessions > 0) {
+        rows.push((
+            "Agent sessions",
+            format!(
+                "{} ({})",
+                thousands(agents.sessions),
+                super::agents::duration((agents.active_hours * 60.0).round() as usize)
+            ),
+        ));
+        if agents.tokens.total() > 0 {
+            rows.push((
+                "Agent tokens",
+                format!(
+                    "{} ({})",
+                    compact(agents.tokens.total()),
+                    dollars(agents.cost.usd)
+                ),
+            ));
+        }
+    }
+    let headline = match (shell.is_some(), report.agents.is_some()) {
+        (true, true) => format!("That was your {} in the shell, with help.", ctx.year),
+        (true, false) => format!("That was your {} in the shell.", ctx.year),
+        _ => format!("That was your {} with coding agents.", ctx.year),
+    };
+
+    let mut lines = vec![
+        Line::from(gradient(&headline, &ctx.theme.title, true)),
+        Line::default(),
+    ];
+    let label_width = rows.iter().map(|(l, _)| l.len()).max().unwrap_or(0);
+    // Rows appear one after another as the card animates.
+    let shown = (rows.len() as f32 * ctx.eased()).ceil() as usize;
+    for (label, value) in rows.into_iter().take(shown) {
+        let value = truncate(&value, width.saturating_sub(label_width + 2), ctx.glyphs);
+        lines.push(Line::from(vec![
+            Span::styled(format!("{label:<label_width$}  "), ctx.dim()),
+            Span::styled(value, ctx.bold()),
+        ]));
+    }
+    lines.push(Line::default());
+    lines.push(Line::from(vec![
+        Span::styled("$ ", ctx.dim()),
+        Span::styled("!!", ctx.strong(ctx.theme.accent)),
+        Span::styled("   same time next year?", ctx.dim()),
+    ]));
+    lines
+}
+
+/// The outro's shell rows: commands, #1 command, personality, rhythm, and so on.
+fn shell_rows(report: &ShellReport) -> Vec<(&'static str, String)> {
     let mut rows: Vec<(&str, String)> = vec![(
         "Commands",
         format!(
@@ -211,7 +264,7 @@ pub(super) fn outro(report: &ShellReport, width: usize, ctx: &Ctx) -> Vec<Line<'
         rows.push(("Rhythm", time.rhythm.title.to_string()));
         rows.push((
             "Peak month",
-            jiff::civil::date(ctx.year, time.peak_month as i8, 1)
+            jiff::civil::date(2000, time.peak_month as i8, 1)
                 .strftime("%B")
                 .to_string(),
         ));
@@ -229,31 +282,7 @@ pub(super) fn outro(report: &ShellReport, width: usize, ctx: &Ctx) -> Vec<Line<'
         ));
     }
 
-    let mut lines = vec![
-        Line::from(gradient(
-            &format!("That was your {} in the shell.", ctx.year),
-            &ctx.theme.title,
-            true,
-        )),
-        Line::default(),
-    ];
-    let label_width = rows.iter().map(|(l, _)| l.len()).max().unwrap_or(0);
-    // Rows appear one after another as the card animates.
-    let shown = (rows.len() as f32 * ctx.eased()).ceil() as usize;
-    for (label, value) in rows.into_iter().take(shown) {
-        let value = truncate(&value, width.saturating_sub(label_width + 2), ctx.glyphs);
-        lines.push(Line::from(vec![
-            Span::styled(format!("{label:<label_width$}  "), ctx.dim()),
-            Span::styled(value, ctx.bold()),
-        ]));
-    }
-    lines.push(Line::default());
-    lines.push(Line::from(vec![
-        Span::styled("$ ", ctx.dim()),
-        Span::styled("!!", ctx.strong(ctx.theme.accent)),
-        Span::styled("   same time next year?", ctx.dim()),
-    ]));
-    lines
+    rows
 }
 
 /// How to start recording timestamps, for each source that can lack them.
