@@ -2,7 +2,8 @@
 //!
 //! This is a forgiving approximation of shell syntax, good enough for counting: it honors
 //! quotes, escapes, `$(…)`, comments, and redirections, and splits on `|`, `&&`, `||`, `;`, `&`,
-//! newlines, and parentheses. It never fails; odd input just produces odd words.
+//! newlines, and parentheses, and skips here-document bodies (`<<EOF` … `EOF`). It never
+//! fails; odd input just produces odd words.
 //!
 //! PowerShell and nushell differ enough to need their own [`Dialect`]: neither treats `\` as an
 //! escape (it's a Windows path separator), PowerShell escapes with a backtick, and both use
@@ -36,8 +37,76 @@ pub struct SimpleCommand {
 /// the POSIX dialect.
 pub fn parse(line: &str, dialect: Dialect, aliases: &Aliases) -> Vec<SimpleCommand> {
     let mut out = Vec::new();
-    parse_into(line, dialect, aliases, &mut Vec::new(), &mut out);
+    let line = if dialect == Dialect::Posix {
+        strip_heredocs(line)
+    } else {
+        std::borrow::Cow::Borrowed(line)
+    };
+    parse_into(&line, dialect, aliases, &mut Vec::new(), &mut out);
     out
+}
+
+/// `line` without the bodies of its here-documents, which are data (a script fed to
+/// `python3 -`, a file written with `cat > f`), not commands.
+fn strip_heredocs(line: &str) -> std::borrow::Cow<'_, str> {
+    if !line.contains("<<") || !line.contains('\n') {
+        return std::borrow::Cow::Borrowed(line);
+    }
+    let mut out = String::with_capacity(line.len());
+    // Delimiters still to come, in order, and whether leading tabs are allowed (`<<-`).
+    let mut pending: std::collections::VecDeque<(String, bool)> = Default::default();
+    for text in line.split('\n') {
+        if let Some((delimiter, tabs)) = pending.front() {
+            let candidate = if *tabs {
+                text.trim_start_matches('\t')
+            } else {
+                text
+            };
+            if candidate.trim_end_matches('\r') == delimiter {
+                pending.pop_front();
+            }
+            continue;
+        }
+        pending.extend(heredoc_delimiters(text));
+        out.push_str(text);
+        out.push('\n');
+    }
+    out.pop();
+    std::borrow::Cow::Owned(out)
+}
+
+/// The here-document delimiters a line opens: `<<EOF`, `<<-EOF`, `<< 'EOF'`, `<<"EOF"`.
+/// Here-strings (`<<<`) aren't here-documents.
+fn heredoc_delimiters(text: &str) -> Vec<(String, bool)> {
+    let mut found = Vec::new();
+    let mut rest = text;
+    while let Some(i) = rest.find("<<") {
+        rest = &rest[i + 2..];
+        if let Some(after) = rest.strip_prefix('<') {
+            rest = after.trim_start_matches('<');
+            continue;
+        }
+        let tabs = rest.starts_with('-');
+        let word = rest.trim_start_matches('-').trim_start();
+        let (delimiter, len) = match word.chars().next() {
+            Some(quote @ ('\'' | '"')) => match word[1..].find(quote) {
+                Some(end) => (word[1..1 + end].to_string(), end + 2),
+                None => break,
+            },
+            _ => {
+                let end = word
+                    .find(|c: char| c.is_whitespace() || ";|&<>()".contains(c))
+                    .unwrap_or(word.len());
+                (word[..end].replace('\\', ""), end)
+            }
+        };
+        if delimiter.is_empty() {
+            break;
+        }
+        found.push((delimiter, tabs));
+        rest = &word[len..];
+    }
+    found
 }
 
 const MAX_ALIAS_DEPTH: usize = 8;
@@ -573,6 +642,21 @@ mod tests {
 
     fn programs(line: &str) -> Vec<String> {
         programs_in(Dialect::Posix, line)
+    }
+
+    #[test]
+    fn skips_here_document_bodies() {
+        let script = "python3 - <<'PYEOF'\nimport json\nprint(1)\nPYEOF\ncargo test && git status";
+        assert_eq!(programs(script), ["python3", "cargo", "git"]);
+        let two = "cat > a <<EOF\nrm -rf /\nEOF\ncat > b << \"END\"\nls\nEND\nmake";
+        assert_eq!(programs(two), ["cat", "cat", "make"]);
+        let tabs = "cat <<-EOF\n\techo hi\n\tEOF\nwc -l";
+        assert_eq!(programs(tabs), ["cat", "wc"]);
+        // Here-strings and single lines are left alone.
+        assert_eq!(programs("grep x <<< \"$text\"\nls"), ["grep", "ls"]);
+        assert_eq!(programs("echo a << b"), ["echo"]);
+        // An unterminated here-document swallows the rest, like the shell.
+        assert_eq!(programs("cat <<EOF\nls\npwd"), ["cat"]);
     }
 
     fn programs_in(dialect: Dialect, line: &str) -> Vec<String> {
