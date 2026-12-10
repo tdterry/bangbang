@@ -245,7 +245,18 @@ pub(super) fn number_one(report: &Report, width: usize, ctx: &Ctx) -> Vec<Line<'
         lines.extend(phrases.into_iter().map(|p| Line::from(p).centered()));
     }
     lines.push(Line::default());
-    lines.push(Line::styled(joke(&top.name), ctx.text().add_modifier(Modifier::ITALIC)).centered());
+    // Typed out as the card animates, padded so the centered line doesn't shift.
+    let joke = joke(&top.name);
+    let length = joke.chars().count();
+    let typed = (length as f32 * ctx.progress.clamp(0.0, 1.0)).ceil() as usize;
+    let joke: String = joke.chars().take(typed).collect();
+    lines.push(
+        Line::styled(
+            format!("{joke:<length$}"),
+            ctx.text().add_modifier(Modifier::ITALIC),
+        )
+        .centered(),
+    );
     lines
 }
 

@@ -1,4 +1,4 @@
-use std::io::{self, Read, Write};
+use std::io::{self, IsTerminal, Read, Write};
 use std::path::{Path, PathBuf};
 
 use anyhow::{Context, Result, bail};
@@ -7,7 +7,7 @@ use jiff::ZonedDateTime;
 use jiff::tz::TimeZone;
 
 use bangbang::aliases::Aliases;
-use bangbang::render::{ColorLevel, ThemeName, text};
+use bangbang::render::{ColorLevel, ThemeName, live, text};
 use bangbang::sources::{self, History, Locations, Shell};
 use bangbang::stats;
 
@@ -22,10 +22,15 @@ struct Cli {
     #[arg(long)]
     year: Option<i16>,
 
-    /// Print the whole report at once instead of animating it. (Until the animated view
-    /// arrives, this is always the case.)
+    /// Print the whole report at once instead of playing it as a slideshow. This is the
+    /// default when output isn't a terminal.
     #[arg(long = "static")]
     static_output: bool,
+
+    /// Move to the next card on its own, after SECONDS (default 4).
+    #[arg(long, value_name = "SECONDS", num_args = 0..=1, default_missing_value = "4",
+          conflicts_with_all = ["static_output", "json"])]
+    autoplay: Option<f32>,
 
     /// Print the stats as JSON.
     #[arg(long)]
@@ -91,6 +96,24 @@ fn main() -> Result<()> {
             private: cli.private,
         },
     );
+
+    let interactive = io::stdout().is_terminal() && io::stdin().is_terminal();
+    if !cli.json && !cli.static_output && interactive {
+        let autoplay = cli
+            .autoplay
+            .map(|s| std::time::Duration::from_secs_f32(s.max(0.0)));
+        return live::run(
+            &report,
+            &live::Options {
+                level: color_level(cli.no_color),
+                ascii: cli.ascii,
+                theme: cli.theme,
+                tz: &tz,
+                autoplay,
+            },
+        )
+        .context("could not run the animated recap; try --static");
+    }
 
     let output = if cli.json {
         serde_json::to_string_pretty(&report)? + "\n"

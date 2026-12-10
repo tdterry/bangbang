@@ -3,10 +3,13 @@
 Your year in the shell, re-run. `bangbang` reads your shell history and recaps your year: top commands and subcommands, a weekday × hour heatmap, your busiest day and longest streak, where you worked, and your shell personality. Everything stays on your machine.
 
 ```sh
-cargo run --release                  # recap this year
+cargo run --release                  # recap this year as a slideshow
 cargo run --release -- --year 2025   # another year
+cargo run --release -- --static      # every card at once (the default when piped)
 cargo run --release -- --json        # raw stats
 ```
+
+In the slideshow: `→` / `space` / `enter` next, `←` back, `Home` / `End` first and last, `s` skip animations, `q` / `Esc` quit.
 
 ## Options
 
@@ -21,6 +24,8 @@ cargo run --release -- --json        # raw stats
 | `--private` | Show only the last folder of each directory (`…/app`); folders with the same name are counted together |
 | `--theme NAME` | Color theme: `neon` (default), `sunset`, `ocean`, `mono` |
 | `--ascii` | Plain ASCII instead of box-drawing and block characters, for old consoles and fonts |
+| `--static` | Print every card at once instead of the slideshow |
+| `--autoplay [SECONDS]` | Advance the slideshow on its own, SECONDS after each card settles (default 4) |
 | `--json` | Print stats as JSON |
 | `--no-color` | No colors (`NO_COLOR` works too). Otherwise colors fit the terminal: 24-bit, 256, or 16 |
 
