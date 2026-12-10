@@ -76,8 +76,12 @@ pub struct DataQuality {
     pub undated_skipped: usize,
     /// Left out: dated in another year.
     pub other_years: usize,
+    /// Left out: already counted from another source (e.g. both zsh's file and atuin).
+    pub duplicates: usize,
 }
 
+/// Builds the report. Call [`crate::sources::mark_duplicates`] on `histories` first so commands
+/// recorded by two sources count once.
 pub fn build(histories: &[History], aliases: &Aliases, opts: &Options) -> Report {
     let mut quality = DataQuality::default();
     let mut programs: HashMap<String, usize> = HashMap::new();
@@ -94,8 +98,13 @@ pub fn build(histories: &[History], aliases: &Aliases, opts: &Options) -> Report
         let written_before_year = history
             .modified
             .is_some_and(|m| m.to_zoned_datetime(opts.tz.clone()).year() < opts.year);
+        let dialect = history.shell.dialect();
         let mut counted = 0;
         for entry in &history.entries {
+            if entry.duplicate {
+                quality.duplicates += 1;
+                continue;
+            }
             match entry.time {
                 Some(time) => {
                     if time.to_zoned_datetime(opts.tz.clone()).year() != opts.year {
@@ -117,7 +126,7 @@ pub fn build(histories: &[History], aliases: &Aliases, opts: &Options) -> Report
                 None => quality.undated_included += 1,
             }
             counted += 1;
-            for command in cmdparse::parse(&entry.raw, aliases) {
+            for command in cmdparse::parse(&entry.raw, dialect, aliases) {
                 programs_run += 1;
                 if let Some(sub) = command.subcommand {
                     *subcommands
@@ -273,6 +282,24 @@ mod tests {
         let report = build(&[h], &Aliases::default(), &opts(2026));
         assert_eq!(report.totals.commands, 0);
         assert_eq!(report.data_quality.undated_skipped, 2);
+    }
+
+    #[test]
+    fn skips_duplicates_and_parses_each_dialect() {
+        let mut zsh = history(Shell::Zsh, &format!(": {JAN_2026}:0;git status\n"));
+        zsh.entries.push(sources::Entry {
+            duplicate: true,
+            ..zsh.entries[0].clone()
+        });
+        let pwsh = history(Shell::Pwsh, "Get-ChildItem | % { $_.Name }\n");
+        let report = build(&[zsh, pwsh], &Aliases::default(), &opts(2026));
+        assert_eq!(report.data_quality.duplicates, 1);
+        let names: Vec<_> = report
+            .top_programs
+            .iter()
+            .map(|r| r.name.as_str())
+            .collect();
+        assert_eq!(names, ["foreach-object", "get-childitem", "git"]);
     }
 
     #[test]

@@ -134,6 +134,7 @@ expression: "serde_json::to_string_pretty(&report).unwrap()"
     "inferred": 2,
     "undated_included": 0,
     "undated_skipped": 1,
-    "other_years": 1
+    "other_years": 1,
+    "duplicates": 0
   }
 }

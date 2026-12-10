@@ -5,7 +5,7 @@ use std::process::Command;
 
 use bangbang::aliases::Aliases;
 use bangbang::render::{ColorLevel, Painter, text};
-use bangbang::sources::{self, Shell};
+use bangbang::sources::{self, History, Shell};
 use bangbang::stats::{self, Options, Report};
 use jiff::tz::TimeZone;
 
@@ -21,8 +21,13 @@ fn report(files: &[(&str, Shell)], top: usize) -> Report {
         .iter()
         .map(|(name, shell)| sources::load(&fixture(name), *shell).unwrap())
         .collect();
+    report_from(histories, top)
+}
+
+fn report_from(mut histories: Vec<History>, top: usize) -> Report {
+    sources::mark_duplicates(&mut histories);
     let aliases = Aliases::from_dump(&std::fs::read_to_string(fixture("aliases.txt")).unwrap());
-    stats::build(
+    let mut report = stats::build(
         &histories,
         &aliases,
         &Options {
@@ -31,8 +36,37 @@ fn report(files: &[(&str, Shell)], top: usize) -> Report {
             top,
             home: Some(PathBuf::from(env!("CARGO_MANIFEST_DIR"))),
         },
-    )
+    );
+    // Snapshots use `/` so they match on Windows too.
+    for source in &mut report.sources {
+        source.path = source.path.replace('\\', "/");
+    }
+    report
 }
+
+/// An atuin database holding one command the zsh fixture also has, and one of its own.
+fn atuin_fixture(dir: &Path) -> PathBuf {
+    let path = dir.join("history.db");
+    let conn = rusqlite::Connection::open(&path).unwrap();
+    conn.execute_batch(
+        "CREATE TABLE history (id TEXT PRIMARY KEY, timestamp INTEGER NOT NULL,
+            duration INTEGER NOT NULL, exit INTEGER NOT NULL, command TEXT NOT NULL,
+            cwd TEXT NOT NULL, session TEXT NOT NULL, hostname TEXT NOT NULL, deleted_at INTEGER);
+         INSERT INTO history VALUES
+            ('1', 1767268800500000000, 1000000, 0, 'git status', '/src/app', 's', 'h', NULL),
+            ('2', 1767500000000000000, 9000000000, 1, 'terraform plan', '/infra', 's', 'h', NULL);",
+    )
+    .unwrap();
+    path
+}
+
+const ALL_FORMATS: &[&str] = &[
+    "zsh_history",
+    "bash_history",
+    "fish_history",
+    "ConsoleHost_history.txt",
+    "nushell/history.txt",
+];
 
 fn plain_text(report: &Report, columns: usize) -> String {
     text::render(
@@ -96,4 +130,80 @@ fn cli_asks_for_a_format_it_cannot_guess() {
         .unwrap();
     assert!(!output.status.success());
     assert!(String::from_utf8_lossy(&output.stderr).contains("--format"));
+}
+
+#[test]
+fn every_format_together() {
+    let dir = tempfile::tempdir().unwrap();
+    let atuin = atuin_fixture(dir.path());
+    let mut histories: Vec<_> = ALL_FORMATS
+        .iter()
+        .map(|name| {
+            let path = fixture(name);
+            let shell = sources::sniff(&path).unwrap().expect(name);
+            sources::load(&path, shell).unwrap()
+        })
+        .collect();
+    let mut atuin_history = sources::load(&atuin, Shell::Atuin).unwrap();
+    atuin_history.path = fixture("atuin/history.db"); // stable path for the snapshot
+    histories.push(atuin_history);
+
+    let shells: Vec<_> = histories.iter().map(|h| h.shell).collect();
+    assert_eq!(
+        shells,
+        [
+            Shell::Zsh,
+            Shell::Bash,
+            Shell::Fish,
+            Shell::Pwsh,
+            Shell::Nushell,
+            Shell::Atuin
+        ]
+    );
+
+    let report = report_from(histories, 12);
+    assert_eq!(report.data_quality.duplicates, 1);
+    insta::assert_snapshot!("every_format_text", plain_text(&report, 100));
+}
+
+#[test]
+fn cli_reads_every_format_and_counts_shared_commands_once() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut command = Command::new(env!("CARGO_BIN_EXE_bangbang"));
+    command.args(["--json", "--year", "2026", "--no-aliases"]);
+    for name in ALL_FORMATS {
+        command.arg("--file").arg(fixture(name));
+    }
+    command.arg("--file").arg(atuin_fixture(dir.path()));
+    let output = command.output().unwrap();
+    assert!(
+        output.status.success(),
+        "{}",
+        String::from_utf8_lossy(&output.stderr)
+    );
+
+    let json: serde_json::Value = serde_json::from_slice(&output.stdout).unwrap();
+    let per_source: Vec<_> = json["sources"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|s| {
+            (
+                s["shell"].as_str().unwrap(),
+                s["commands"].as_u64().unwrap(),
+            )
+        })
+        .collect();
+    assert_eq!(
+        per_source,
+        [
+            ("zsh", 17), // 18 in 2026, minus the one atuin also has
+            ("bash", 5),
+            ("fish", 3),
+            ("pwsh", 5),
+            ("nushell", 3),
+            ("atuin", 2),
+        ]
+    );
+    assert_eq!(json["data_quality"]["duplicates"], 1);
 }

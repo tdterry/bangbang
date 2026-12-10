@@ -212,7 +212,7 @@ The key boundary: **`stats` knows nothing about rendering, and `render` knows no
 - Unit tests with fixture files per format.
 - Also done: alias expansion (rc files + `--aliases` from `alias` output), the `!!` banner, and skipping undated files last modified before the target year.
 
-**M2 — Remaining sources**
+**M2 — Remaining sources** ✅ done 2026-12-10
 - fish, PowerShell (Windows + cross-platform paths), atuin and nushell (`rusqlite`).
 - PowerShell needs its own tokenizer mode in `cmdparse`: backtick is the escape character, `\` is a path separator, and cmdlet names are case-insensitive (`Get-ChildItem` = `get-childitem`).
 - Cross-source dedupe. Data-quality summary.

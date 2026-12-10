@@ -14,7 +14,7 @@ cargo run --release -- --json        # raw stats
 |---|---|
 | `--year YYYY` | Year to recap (default: this year) |
 | `--file PATH` | Read this history file instead of finding them (repeatable) |
-| `--format zsh\|bash` | Format of `--file` files, when it can't be guessed |
+| `--format NAME` | Format of `--file` files when it can't be guessed: `zsh`, `bash`, `fish`, `pwsh`, `atuin`, `nushell` |
 | `--aliases PATH` | Read aliases from `alias` output; `alias \| bangbang --aliases -` picks up plugin aliases (oh-my-zsh etc.) |
 | `--no-aliases` | Count aliases as typed |
 | `--top N` | Entries per top list (default 10) |
@@ -23,15 +23,25 @@ cargo run --release -- --json        # raw stats
 
 ## Supported history
 
-- **zsh**: `$HISTFILE`, `$ZDOTDIR/.zsh_history`, `~/.zsh_history`, `~/.histfile`. Timestamps need `setopt EXTENDED_HISTORY`.
-- **bash**: `~/.bash_history`. Timestamps need `HISTTIMEFORMAT` set.
+Every source found is read, and a command recorded by two of them (say zsh's file and atuin) counts once.
 
-fish, PowerShell, atuin, and nushell are coming next. See [PLAN.md](PLAN.md).
+| Source | Where | Timestamps |
+|---|---|---|
+| zsh | `$HISTFILE`, `$ZDOTDIR/.zsh_history`, `~/.zsh_history`, `~/.histfile` | with `setopt EXTENDED_HISTORY` |
+| bash | `~/.bash_history` | with `HISTTIMEFORMAT` set |
+| fish | `$XDG_DATA_HOME/fish/fish_history` (default `~/.local/share/…`) | always |
+| PowerShell | `%APPDATA%\Microsoft\Windows\PowerShell\PSReadLine\*_history.txt`, or `~/.local/share/powershell/PSReadLine/` on macOS/Linux | never |
+| atuin | `$XDG_DATA_HOME/atuin/history.db` | always, plus directory and exit code |
+| nushell | `nushell/history.sqlite3` or `history.txt` in `$XDG_CONFIG_HOME` or the platform config folder | SQLite format only |
+
+A history file without timestamps counts toward a year only if it was modified during or after that year.
+
+See [PLAN.md](PLAN.md) for what's next.
 
 ## Development
 
 ```sh
-cargo test              # unit + snapshot tests
+cargo test              # unit + snapshot tests (CI uses cargo nextest run)
 cargo insta review      # review changed snapshots (cargo install cargo-insta)
 cargo clippy --all-targets -- -D warnings
 cargo fmt

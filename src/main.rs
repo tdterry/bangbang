@@ -8,7 +8,7 @@ use jiff::tz::TimeZone;
 
 use bangbang::aliases::Aliases;
 use bangbang::render::{ColorLevel, Painter, text};
-use bangbang::sources::{self, History, Shell};
+use bangbang::sources::{self, History, Locations, Shell};
 use bangbang::stats;
 
 /// Your year in the shell, re-run. !!
@@ -61,9 +61,11 @@ fn main() -> Result<()> {
     let cli = Cli::parse();
     let tz = TimeZone::system();
     let year = cli.year.unwrap_or_else(|| ZonedDateTime::now().year());
-    let home = std::env::home_dir();
+    let locations = Locations::from_env();
+    let home = locations.home.clone();
 
-    let histories = load_histories(&cli, home.as_deref())?;
+    let mut histories = load_histories(&cli, &locations)?;
+    sources::mark_duplicates(&mut histories);
     let aliases = load_aliases(&cli, home.as_deref())?;
     let report = stats::build(
         &histories,
@@ -85,7 +87,7 @@ fn main() -> Result<()> {
     write_stdout(&output)
 }
 
-fn load_histories(cli: &Cli, home: Option<&Path>) -> Result<Vec<History>> {
+fn load_histories(cli: &Cli, locations: &Locations) -> Result<Vec<History>> {
     let explicit = !cli.files.is_empty();
     let found = if explicit {
         cli.files
@@ -97,7 +99,7 @@ fn load_histories(cli: &Cli, home: Option<&Path>) -> Result<Vec<History>> {
                         .with_context(|| format!("can't read {}", path.display()))?
                         .with_context(|| {
                             format!(
-                                "can't tell which shell wrote {}; pass --format zsh or --format bash",
+                                "can't tell which shell wrote {}; pass --format (zsh, bash, fish, pwsh, atuin, or nushell)",
                                 path.display()
                             )
                         })?,
@@ -106,7 +108,7 @@ fn load_histories(cli: &Cli, home: Option<&Path>) -> Result<Vec<History>> {
             })
             .collect::<Result<Vec<_>>>()?
     } else {
-        sources::discover(home, |key| std::env::var_os(key))
+        sources::discover(locations, |key| std::env::var_os(key))
     };
     if found.is_empty() {
         bail!("no shell history found. Point bangbang at a history file with --file PATH.");

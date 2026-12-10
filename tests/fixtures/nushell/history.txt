@@ -1,0 +1,3 @@
+ls | where size > 1kb | sort-by modified
+^git status
+let files = (ls *.rs)

@@ -1,0 +1,7 @@
+Get-ChildItem C:\Users\me\src
+git status
+Get-Process |`
+  Sort-Object CPU -Descending |`
+  Select-Object -First 5
+& 'C:\Program Files\Git\bin\git.exe' pull
+dir | % { $_.Name }

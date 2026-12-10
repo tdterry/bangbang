@@ -3,8 +3,22 @@
 //! This is a forgiving approximation of shell syntax, good enough for counting: it honors
 //! quotes, escapes, `$(…)`, comments, and redirections, and splits on `|`, `&&`, `||`, `;`, `&`,
 //! newlines, and parentheses. It never fails; odd input just produces odd words.
+//!
+//! PowerShell and nushell differ enough to need their own [`Dialect`]: neither treats `\` as an
+//! escape (it's a Windows path separator), PowerShell escapes with a backtick, and both use
+//! `{ … }` blocks whose contents are separate commands.
 
 use crate::aliases::Aliases;
+
+/// Which shell's syntax a command line is written in.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum Dialect {
+    /// bash, zsh, fish, and other POSIX-like shells.
+    #[default]
+    Posix,
+    PowerShell,
+    Nushell,
+}
 
 /// One program invocation inside a command line.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -16,10 +30,11 @@ pub struct SimpleCommand {
     pub subcommand: Option<String>,
 }
 
-/// Parses `line` into the programs it runs, expanding `aliases`.
-pub fn parse(line: &str, aliases: &Aliases) -> Vec<SimpleCommand> {
+/// Parses `line` into the programs it runs. `aliases` (POSIX shell aliases) are expanded only in
+/// the POSIX dialect.
+pub fn parse(line: &str, dialect: Dialect, aliases: &Aliases) -> Vec<SimpleCommand> {
     let mut out = Vec::new();
-    parse_into(line, aliases, &mut Vec::new(), &mut out);
+    parse_into(line, dialect, aliases, &mut Vec::new(), &mut out);
     out
 }
 
@@ -27,17 +42,19 @@ const MAX_ALIAS_DEPTH: usize = 8;
 
 fn parse_into(
     line: &str,
+    dialect: Dialect,
     aliases: &Aliases,
     expanding: &mut Vec<String>,
     out: &mut Vec<SimpleCommand>,
 ) {
-    for segment in split(line) {
-        let words = strip_prefixes(&segment);
+    for segment in split(line, dialect) {
+        let words = strip_prefixes(&segment, dialect);
         let Some(first) = words.first() else {
             continue;
         };
         // Like the shell, don't re-expand an alias inside its own expansion (`alias ls='ls -G'`).
-        if let Some(expansion) = aliases.get(first)
+        if dialect == Dialect::Posix
+            && let Some(expansion) = aliases.get(first)
             && !expanding.contains(first)
             && expanding.len() < MAX_ALIAS_DEPTH
         {
@@ -47,27 +64,36 @@ fn parse_into(
                 expanded.push_str(&quote(word));
             }
             expanding.push(first.clone());
-            parse_into(&expanded, aliases, expanding, out);
+            parse_into(&expanded, dialect, aliases, expanding, out);
             expanding.pop();
             continue;
         }
-        if let Some(command) = simple_command(words) {
+        if let Some(command) = simple_command(words, dialect) {
             out.push(command);
         }
     }
 }
 
 /// Splits a line into simple commands, each a list of unquoted words.
-pub(crate) fn split(line: &str) -> Vec<Vec<String>> {
+pub(crate) fn split(line: &str, dialect: Dialect) -> Vec<Vec<String>> {
+    use Dialect::{Nushell, Posix, PowerShell};
+
     let mut s = Splitter::default();
     let mut chars = line.chars().peekable();
+    // The character that escapes the next one, inside double quotes and out.
+    let escape = if dialect == PowerShell { '`' } else { '\\' };
 
     while let Some(c) = chars.next() {
         match c {
             '\'' => {
                 s.in_word = true;
-                for c in chars.by_ref() {
+                while let Some(c) = chars.next() {
                     if c == '\'' {
+                        // PowerShell writes a literal `'` inside single quotes as `''`.
+                        if dialect == PowerShell && chars.next_if_eq(&'\'').is_some() {
+                            s.word.push('\'');
+                            continue;
+                        }
                         break;
                     }
                     s.word.push(c);
@@ -78,7 +104,7 @@ pub(crate) fn split(line: &str) -> Vec<Vec<String>> {
                 while let Some(c) = chars.next() {
                     match c {
                         '"' => break,
-                        '\\' => {
+                        c if c == escape => {
                             if let Some(next) = chars.next() {
                                 s.word.push(next);
                             }
@@ -87,7 +113,7 @@ pub(crate) fn split(line: &str) -> Vec<Vec<String>> {
                     }
                 }
             }
-            '\\' => match chars.next() {
+            c if c == escape && dialect != Nushell => match chars.next() {
                 Some('\n') | None => {} // line continuation
                 Some(next) => {
                     s.in_word = true;
@@ -113,22 +139,54 @@ pub(crate) fn split(line: &str) -> Vec<Vec<String>> {
                     }
                 }
             }
-            '`' => {
+            // POSIX command substitution, or a nushell backtick-quoted word.
+            '`' if dialect != PowerShell => {
                 s.in_word = true;
-                s.word.push('`');
+                if dialect == Posix {
+                    s.word.push('`');
+                }
                 for c in chars.by_ref() {
-                    s.word.push(c);
                     if c == '`' {
+                        if dialect == Posix {
+                            s.word.push('`');
+                        }
                         break;
                     }
+                    s.word.push(c);
                 }
             }
             '#' if !s.in_word => while chars.next_if(|&c| c != '\n').is_some() {},
+            '<' if dialect == PowerShell && chars.peek() == Some(&'#') => {
+                // `<# block comment #>`
+                let mut prev = ' ';
+                for c in chars.by_ref() {
+                    if prev == '#' && c == '>' {
+                        break;
+                    }
+                    prev = c;
+                }
+            }
             '&' if chars.peek() == Some(&'>') => {
                 // `&>file` and `&>>file` redirect both streams.
                 s.end_word();
                 while chars.next_if_eq(&'>').is_some() {}
                 s.redirect_target = true;
+            }
+            // PowerShell's call operator: `& "C:\Program Files\app.exe" args`.
+            '&' if dialect == PowerShell
+                && chars.peek() != Some(&'&')
+                && !s.in_word
+                && s.words.is_empty() => {}
+            '{' | '}' if dialect != Posix => {
+                s.end_segment();
+                // Skip a nushell closure's parameters: `{ |row| … }`.
+                if c == '{' && dialect == Nushell {
+                    while chars.next_if(|c| c.is_whitespace()).is_some() {}
+                    if chars.next_if_eq(&'|').is_some() {
+                        while chars.next_if(|&c| c != '|').is_some() {}
+                        chars.next();
+                    }
+                }
             }
             '|' | '&' | ';' | '\n' | '(' | ')' => s.end_segment(),
             '>' | '<' => {
@@ -193,15 +251,25 @@ impl Splitter {
     }
 }
 
-/// Keywords that open or join a construct; the command follows them.
+/// Keywords that open or join a construct; the command follows them. Includes fish's.
 const KEYWORDS: &[&str] = &[
-    "if", "then", "else", "elif", "do", "while", "until", "!", "{", "}",
+    "if", "then", "else", "elif", "do", "while", "until", "!", "{", "}", "begin", "and", "or",
+    "not",
 ];
 
 /// Words that mean the segment is not a simple command at all.
 const NOT_COMMANDS: &[&str] = &[
-    "for", "case", "select", "function", "done", "fi", "esac", "in", "[[", "]]",
+    "for", "case", "select", "function", "done", "fi", "esac", "in", "[[", "]]", "end",
 ];
+
+/// PowerShell keywords (compared lowercase) that start a construct, not a command.
+const POWERSHELL_NOT_COMMANDS: &[&str] = &[
+    "foreach", "for", "switch", "function", "filter", "try", "catch", "finally", "param", "elseif",
+    "return", "throw", "trap", "class", "enum", "begin", "process", "end",
+];
+
+/// nushell keywords that define things rather than run a command.
+const NUSHELL_NOT_COMMANDS: &[&str] = &["let", "mut", "const", "def", "for", "match", "export"];
 
 /// Programs that run another program, with the flags that take a value.
 const WRAPPERS: &[(&str, &[&str])] = &[
@@ -226,15 +294,26 @@ const WRAPPERS: &[(&str, &[&str])] = &[
 
 /// Drops leading variable assignments, keywords, and wrappers like `sudo`.
 /// A wrapper with nothing after it (`sudo -s`) counts as the program itself.
-fn strip_prefixes(mut words: &[String]) -> &[String] {
+fn strip_prefixes(mut words: &[String], dialect: Dialect) -> &[String] {
     loop {
         let Some((first, rest)) = words.split_first() else {
             return words;
         };
-        let first = first.as_str();
-        if NOT_COMMANDS.contains(&first) {
+        let lower = first.to_ascii_lowercase();
+        let not_command = match dialect {
+            Dialect::Posix => NOT_COMMANDS.contains(&first.as_str()),
+            Dialect::PowerShell => POWERSHELL_NOT_COMMANDS.contains(&lower.as_str()),
+            Dialect::Nushell => NUSHELL_NOT_COMMANDS.contains(&first.as_str()),
+        };
+        if not_command {
             return &[];
         }
+        // PowerShell keywords are case-insensitive (`If`, `ELSE`).
+        let first = if dialect == Dialect::PowerShell {
+            lower.as_str()
+        } else {
+            first.as_str()
+        };
         if is_assignment(first) || KEYWORDS.contains(&first) {
             words = rest;
             continue;
@@ -282,9 +361,9 @@ fn skip_flags<'a>(words: &'a [String], value_flags: &[&str]) -> &'a [String] {
     &words[i.min(words.len())..]
 }
 
-fn simple_command(words: &[String]) -> Option<SimpleCommand> {
+fn simple_command(words: &[String], dialect: Dialect) -> Option<SimpleCommand> {
     let (first, args) = words.split_first()?;
-    let program = program_name(first)?;
+    let program = program_name(first, dialect)?;
     let subcommand = subcommand(&program, args);
     Some(SimpleCommand {
         program,
@@ -293,8 +372,20 @@ fn simple_command(words: &[String]) -> Option<SimpleCommand> {
 }
 
 /// `/usr/bin/git` → `git`, `C:\Tools\rg.exe` → `rg`, `\ls` → `ls`.
-fn program_name(word: &str) -> Option<String> {
-    let word = word.strip_prefix('\\').unwrap_or(word);
+///
+/// PowerShell names are lowercased (`Get-ChildItem` and `get-childitem` are the same command)
+/// and its `%` and `?` shorthands are spelled out. A variable or expression in command position
+/// (`$x.Name`) is not a program.
+fn program_name(word: &str, dialect: Dialect) -> Option<String> {
+    let word = match dialect {
+        Dialect::Posix => word.strip_prefix('\\').unwrap_or(word),
+        Dialect::PowerShell => word,
+        // `^git` runs the external `git` rather than a nushell command of that name.
+        Dialect::Nushell => word.strip_prefix('^').unwrap_or(word),
+    };
+    if dialect != Dialect::Posix && word.starts_with('$') {
+        return None;
+    }
     let base = word.rsplit(['/', '\\']).next().unwrap_or(word);
     let base = match base.len().checked_sub(4) {
         Some(cut) if base.is_char_boundary(cut) && base[cut..].eq_ignore_ascii_case(".exe") => {
@@ -304,6 +395,13 @@ fn program_name(word: &str) -> Option<String> {
     };
     if base.is_empty() || base.starts_with('-') {
         return None;
+    }
+    if dialect == Dialect::PowerShell {
+        return Some(match base {
+            "%" => "foreach-object".to_string(),
+            "?" => "where-object".to_string(),
+            _ => base.to_lowercase(),
+        });
     }
     Some(base.to_string())
 }
@@ -471,14 +569,18 @@ mod tests {
     use super::*;
 
     fn programs(line: &str) -> Vec<String> {
-        parse(line, &Aliases::default())
+        programs_in(Dialect::Posix, line)
+    }
+
+    fn programs_in(dialect: Dialect, line: &str) -> Vec<String> {
+        parse(line, dialect, &Aliases::default())
             .into_iter()
             .map(|c| c.program)
             .collect()
     }
 
     fn subcommands(line: &str) -> Vec<Option<String>> {
-        parse(line, &Aliases::default())
+        parse(line, Dialect::Posix, &Aliases::default())
             .into_iter()
             .map(|c| c.subcommand)
             .collect()
@@ -572,7 +674,11 @@ mod tests {
     fn expands_aliases() {
         let aliases =
             Aliases::from_dump("g=git\ngst='git status'\nll='ls -l'\nls='ls -G'\nup='gst && make'");
-        let parsed = parse("gst && g push origin main && ll && up", &aliases);
+        let parsed = parse(
+            "gst && g push origin feature && ll && up",
+            Dialect::Posix,
+            &aliases,
+        );
         let got: Vec<_> = parsed
             .iter()
             .map(|c| format!("{} {}", c.program, c.subcommand.as_deref().unwrap_or("")))
@@ -586,6 +692,71 @@ mod tests {
     #[test]
     fn alias_expansion_keeps_quoted_arguments_together() {
         let aliases = Aliases::from_dump("e=echo");
-        assert_eq!(parse("e 'a; rm -rf x'", &aliases).len(), 1);
+        assert_eq!(parse("e 'a; rm -rf x'", Dialect::Posix, &aliases).len(), 1);
+    }
+
+    #[test]
+    fn fish_syntax() {
+        assert_eq!(
+            programs("make; and echo ok; or echo fail"),
+            ["make", "echo", "echo"]
+        );
+        assert_eq!(programs("begin; ls; end"), ["ls"]);
+        assert_eq!(programs("echo (date)"), ["echo", "date"]);
+    }
+
+    #[test]
+    fn powershell_syntax() {
+        use Dialect::PowerShell as Ps;
+        assert_eq!(
+            programs_in(
+                Ps,
+                r"Get-ChildItem C:\Users | Where-Object { $_.Length -gt 1kb }"
+            ),
+            ["get-childitem", "where-object"]
+        );
+        assert_eq!(
+            programs_in(Ps, r"& 'C:\Program Files\Git\bin\git.exe' status"),
+            ["git"]
+        );
+        assert_eq!(
+            programs_in(Ps, r".\build.ps1 -Config Release; dotnet test"),
+            ["build.ps1", "dotnet"]
+        );
+        assert_eq!(
+            programs_in(Ps, "ls | % { $_.Name } | ? Name -like 'a*'"),
+            ["ls", "foreach-object", "where-object"]
+        );
+        assert_eq!(
+            programs_in(Ps, "foreach ($f in $files) { Remove-Item $f }"),
+            ["remove-item"]
+        );
+        assert_eq!(
+            programs_in(Ps, "Write-Host \"a`\"b\" <# note #> ; git pull && git push"),
+            ["write-host", "git", "git"]
+        );
+        assert_eq!(
+            programs_in(Ps, "If (Test-Path x) { Remove-Item x } Else { New-Item x }"),
+            ["test-path", "remove-item", "new-item"]
+        );
+    }
+
+    #[test]
+    fn powershell_does_not_expand_posix_aliases() {
+        let aliases = Aliases::from_dump("g=git");
+        let parsed = parse("g status", Dialect::PowerShell, &aliases);
+        assert_eq!(parsed[0].program, "g");
+    }
+
+    #[test]
+    fn nushell_syntax() {
+        use Dialect::Nushell as Nu;
+        assert_eq!(
+            programs_in(Nu, "ls | where size > 10mb | each { |f| rm $f.name }"),
+            ["ls", "where", "each", "rm"]
+        );
+        assert_eq!(programs_in(Nu, r"^git -C C:\repo status"), ["git"]);
+        assert_eq!(programs_in(Nu, "let x = (date now)"), ["date"]);
+        assert_eq!(programs_in(Nu, "`my tool` --flag"), ["my tool"]);
     }
 }

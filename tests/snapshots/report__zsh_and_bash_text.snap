@@ -18,8 +18,8 @@ expression: "plain_text(&report, 80)"
   23  commands
   16  different programs
   Jan 1 → Nov 30
-  zsh  ~/tests/fixtures/zsh_history  18 commands
-  bash ~/tests/fixtures/bash_history  5 commands
+  zsh   ~/tests/fixtures/zsh_history  18 commands
+  bash  ~/tests/fixtures/bash_history  5 commands
 
   !! TOP COMMANDS
    1 git      ████████████████████████  7  24.1%

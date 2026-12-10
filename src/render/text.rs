@@ -46,11 +46,13 @@ pub fn render(report: &Report, painter: &Painter, tz: &TimeZone, columns: usize)
             painter.dim(&format!("{} → {}", day(first), day(last)))
         ));
     }
-    for source in report.sources.iter().filter(|s| s.commands > 0) {
+    let used: Vec<_> = report.sources.iter().filter(|s| s.commands > 0).collect();
+    let shell_width = used.iter().map(|s| s.shell.name().len()).max().unwrap_or(0);
+    for source in used {
         out.push_str(&format!(
             "{INDENT}{}\n",
             painter.dim(&format!(
-                "{:<4} {}  {} commands",
+                "{:<shell_width$}  {}  {} commands",
                 source.shell.name(),
                 source.path,
                 thousands(source.commands)
@@ -152,6 +154,26 @@ fn truncate(s: &str, width: usize) -> String {
     out
 }
 
+/// How to start recording timestamps, for each source that can lack them.
+const TIMESTAMP_TIPS: &[(&str, &str)] = &[
+    (
+        "zsh",
+        "To date future zsh history, add `setopt EXTENDED_HISTORY` to ~/.zshrc.",
+    ),
+    (
+        "bash",
+        "To date future bash history, add `export HISTTIMEFORMAT='%F %T '` to ~/.bashrc.",
+    ),
+    (
+        "pwsh",
+        "PowerShell never records when commands ran; atuin can, and bangbang reads it.",
+    ),
+    (
+        "nushell",
+        "To date future nushell history, set `$env.config.history.file_format = \"sqlite\"`.",
+    ),
+];
+
 /// Explains anything that was left out or estimated.
 fn notes(report: &Report, painter: &Painter) -> String {
     let q = &report.data_quality;
@@ -173,17 +195,18 @@ fn notes(report: &Report, painter: &Painter) -> String {
             },
             report.year
         ));
-        if shells.contains(&"zsh") {
-            lines.push(
-                "To date future zsh history, add `setopt EXTENDED_HISTORY` to ~/.zshrc.".into(),
-            );
-        }
-        if shells.contains(&"bash") {
-            lines.push(
-                "To date future bash history, add `export HISTTIMEFORMAT='%F %T '` to ~/.bashrc."
-                    .into(),
-            );
-        }
+        lines.extend(
+            TIMESTAMP_TIPS
+                .iter()
+                .filter(|(shell, _)| shells.contains(shell))
+                .map(|(_, tip)| tip.to_string()),
+        );
+    }
+    if q.duplicates > 0 {
+        lines.push(format!(
+            "{} recorded by more than one history (like zsh's and atuin's) and counted once.",
+            count(q.duplicates, "command was", "commands were")
+        ));
     }
     if q.undated_skipped > 0 {
         lines.push(format!(
