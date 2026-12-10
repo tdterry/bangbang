@@ -37,6 +37,8 @@ pub struct Options<'a> {
     pub tz: &'a TimeZone,
     /// Move to the next card this long after the current one finishes animating.
     pub autoplay: Option<Duration>,
+    /// Show each card finished, with no dissolve, counting, or confetti.
+    pub animate: bool,
 }
 
 pub struct App<'a> {
@@ -47,7 +49,8 @@ pub struct App<'a> {
     elapsed: Duration,
     /// Time since the slideshow started, for effects that run across cards.
     clock: Duration,
-    skip: bool,
+    /// Whether cards animate in, or appear finished.
+    animate: bool,
     autoplay: Option<Duration>,
     quit: bool,
     theme: Theme,
@@ -64,7 +67,7 @@ impl<'a> App<'a> {
             index: 0,
             elapsed: Duration::ZERO,
             clock: Duration::ZERO,
-            skip: false,
+            animate: opts.animate,
             autoplay: opts.autoplay,
             quit: false,
             theme: Theme::get(opts.theme),
@@ -93,7 +96,6 @@ impl<'a> App<'a> {
             }
             KeyCode::Home | KeyCode::Char('g') => self.go(0),
             KeyCode::End | KeyCode::Char('G') => self.go(self.deck.len() - 1),
-            KeyCode::Char('s') => self.skip = !self.skip,
             KeyCode::Char('q') | KeyCode::Esc => self.quit = true,
             _ => {}
         }
@@ -121,7 +123,7 @@ impl<'a> App<'a> {
 
     /// How far the card's dissolve-in has run, 0–1.
     fn reveal(&self) -> f32 {
-        if self.skip {
+        if !self.animate {
             return 1.0;
         }
         fraction(self.elapsed, REVEAL)
@@ -129,14 +131,14 @@ impl<'a> App<'a> {
 
     /// How far the card's contents have animated, 0–1.
     pub fn progress(&self) -> f32 {
-        if self.skip {
+        if !self.animate {
             return 1.0;
         }
         fraction(self.elapsed.saturating_sub(REVEAL), ANIMATION)
     }
 
     fn confetti(&self) -> bool {
-        !self.skip && matches!(self.card(), Card::NumberOne | Card::Outro)
+        self.animate && matches!(self.card(), Card::NumberOne | Card::Outro)
     }
 
     /// Whether anything on screen is still moving.
@@ -203,9 +205,9 @@ impl<'a> App<'a> {
             .flat_map(|dot| [dot, Span::raw(" ")])
             .collect();
         let keys = if self.glyphs.ascii {
-            "  <- -> move  s skip  q quit"
+            "  <- -> move  q quit"
         } else {
-            "  ← → move  s skip  q quit"
+            "  ← → move  q quit"
         };
         spans.push(Span::styled(keys, dim));
         Paragraph::new(Line::from(spans).centered())

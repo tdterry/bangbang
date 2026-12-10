@@ -32,6 +32,10 @@ struct Cli {
           conflicts_with_all = ["static_output", "json"])]
     autoplay: Option<f32>,
 
+    /// Play the slideshow without animations: each card appears finished.
+    #[arg(long, conflicts_with_all = ["static_output", "json"])]
+    no_animation: bool,
+
     /// Print the stats as JSON.
     #[arg(long)]
     json: bool,
@@ -110,6 +114,7 @@ fn main() -> Result<()> {
                 theme: cli.theme,
                 tz: &tz,
                 autoplay,
+                animate: !cli.no_animation,
             },
         )
         .context("could not run the animated recap; try --static");
