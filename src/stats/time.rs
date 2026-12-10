@@ -19,6 +19,8 @@ pub struct TimeStats {
     pub peak_hour: u8,
     /// Busiest weekday, 0 = Monday.
     pub peak_weekday: u8,
+    /// Share of commands typed on Saturday or Sunday.
+    pub weekend_percent: f64,
     /// Busiest month, 1–12.
     pub peak_month: u8,
     /// Days with at least one command.
@@ -89,6 +91,7 @@ pub(super) fn build(counted: &[Counted]) -> Option<TimeStats> {
         by_month,
         peak_hour: first_max(&by_hour) as u8,
         peak_weekday: first_max(&by_weekday) as u8,
+        weekend_percent: super::percent(by_weekday[5] + by_weekday[6], dated.len()),
         peak_month: first_max(&by_month) as u8 + 1,
         active_days: per_day.len(),
         busiest_day: busiest_day(&per_day, &dated),
@@ -209,6 +212,7 @@ mod tests {
                 when: Some(when),
                 cwd: None,
                 commands: cmdparse::parse(line, Dialect::Posix, &Aliases::default()),
+                ..Default::default()
             })
             .collect()
     }
@@ -276,6 +280,7 @@ mod tests {
             when: None,
             cwd: None,
             commands: vec![],
+            ..Default::default()
         }];
         assert!(build(&c).is_none());
     }

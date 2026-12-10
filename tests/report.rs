@@ -36,6 +36,7 @@ fn report_from(mut histories: Vec<History>, top: usize) -> Report {
             top,
             home: Some(PathBuf::from(env!("CARGO_MANIFEST_DIR"))),
             private: false,
+            command_exists: None,
         },
     );
     // Snapshots use `/` so they match on Windows too.
@@ -445,4 +446,113 @@ mod live {
             }
         }
     }
+}
+
+/// A zsh history with something for every extras card: last year's tools, typos, a rage
+/// burst, pipes, slow commands, and a secret in the longest one-liner.
+fn extras_history() -> String {
+    // 2025-03-02 and 2026-03-02, 10:00 UTC; Mondays-ish don't matter here.
+    const LAST_YEAR: i64 = 1740909600;
+    const THIS_YEAR: i64 = 1772445600;
+    let mut lines = Vec::new();
+    let mut at = |t: i64, elapsed: u32, cmd: &str| lines.push(format!(": {t}:{elapsed};{cmd}"));
+    for i in 0..120 {
+        at(
+            LAST_YEAR + i * 600,
+            0,
+            if i % 4 == 0 {
+                "awk '{print $1}' f"
+            } else {
+                "git status"
+            },
+        );
+    }
+    for i in 0..60 {
+        at(THIS_YEAR + i * 3600, 0, "git status");
+    }
+    for i in 0..8 {
+        at(THIS_YEAR + 200_000 + i * 3600, 0, "terraform plan");
+    }
+    at(THIS_YEAR + 300_000, 0, "gti status");
+    at(THIS_YEAR + 300_100, 0, "gti push");
+    for i in 0..4 {
+        at(THIS_YEAR + 400_000 + i * 10, 0, "npm test");
+    }
+    at(THIS_YEAR + 500_000, 754, "cargo build --release");
+    at(THIS_YEAR + 500_900, 42, "docker build .");
+    at(THIS_YEAR + 501_000, 3600, "vim notes.md");
+    at(
+        THIS_YEAR + 600_000,
+        0,
+        "cat log | grep error | sort | uniq -c",
+    );
+    at(
+        THIS_YEAR + 600_100,
+        0,
+        "curl -H 'Authorization: Bearer abc123secret' https://api.example.com/items | jq '.items[]' | grep -v draft",
+    );
+    at(THIS_YEAR + 6_000_000, 0, "nano todo.txt");
+    lines.join("\n") + "\n"
+}
+
+#[test]
+fn extras_cards() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("zsh_history");
+    std::fs::write(&path, extras_history()).unwrap();
+    let report = report_from(vec![sources::load(&path, Shell::Zsh).unwrap()], 10);
+    let e = &report.extras;
+
+    let longest = e.longest.as_ref().unwrap();
+    assert!(
+        longest.command.contains("Bearer ***"),
+        "{}",
+        longest.command
+    );
+    assert!(!longest.command.contains("abc123secret"));
+    assert_eq!(longest.pipes, 2);
+    let pipes = e.pipes.as_ref().unwrap();
+    assert_eq!((pipes.pipelines, pipes.most), (2, 3));
+    assert_eq!(pipes.into[0].name, "grep");
+    assert_eq!(e.typos[0].typed, "gti");
+    assert_eq!(e.typos[0].meant, "git");
+    let rage = e.rage.as_ref().unwrap();
+    assert_eq!(
+        (rage.longest_command.as_str(), rage.longest_times),
+        ("npm test", 4)
+    );
+    let slow: Vec<_> = e.slowest.iter().map(|s| s.command.as_str()).collect();
+    assert_eq!(slow, ["cargo build", "docker build"], "vim is interactive");
+    assert_eq!(e.newcomers[0].name, "terraform");
+    assert_eq!(e.abandoned[0].name, "awk");
+    let editors: Vec<_> = e.editors.iter().map(|r| r.name.as_str()).collect();
+    assert_eq!(editors, ["nano", "vim"]);
+
+    let text = plain_text(&report, 80);
+    for title in ["HABITS", "PIPES & ONE-LINERS", "OOPS", "NEW THIS YEAR"] {
+        assert!(text.contains(title), "missing {title}");
+    }
+    assert!(!text.contains("abc123secret"));
+    insta::assert_snapshot!("extras_text", text);
+
+    let private = {
+        let mut histories = vec![sources::load(&path, Shell::Zsh).unwrap()];
+        sources::mark_duplicates(&mut histories);
+        stats::build(
+            &histories,
+            &Aliases::default(),
+            &Options {
+                year: 2026,
+                tz: TimeZone::UTC,
+                top: 10,
+                home: None,
+                private: true,
+                command_exists: None,
+            },
+        )
+    };
+    assert!(
+        private.extras.longest.is_none(),
+        "--private hides command lines"
+    );
 }

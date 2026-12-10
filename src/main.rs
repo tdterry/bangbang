@@ -99,6 +99,7 @@ fn main() -> Result<()> {
             top: cli.top,
             home,
             private: cli.private,
+            command_exists: Some(on_path),
         },
     );
 
@@ -219,6 +220,22 @@ fn load_aliases(cli: &Cli, home: Option<&Path>) -> Result<Aliases> {
         aliases.add_dump(&text);
     }
     Ok(aliases)
+}
+
+/// Whether `name` is an executable on `PATH`, trying Windows' `PATHEXT` extensions too.
+fn on_path(name: &str) -> bool {
+    let Some(path) = std::env::var_os("PATH") else {
+        return false;
+    };
+    let extensions: Vec<String> = std::env::var("PATHEXT")
+        .map(|e| e.split(';').map(str::to_lowercase).collect())
+        .unwrap_or_default();
+    std::env::split_paths(&path).any(|dir| {
+        dir.join(name).is_file()
+            || extensions
+                .iter()
+                .any(|ext| dir.join(format!("{name}{ext}")).is_file())
+    })
 }
 
 fn color_level(no_color: bool) -> ColorLevel {

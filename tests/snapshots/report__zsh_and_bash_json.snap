@@ -331,6 +331,7 @@ expression: "serde_json::to_string_pretty(&report).unwrap()"
     ],
     "peak_hour": 12,
     "peak_weekday": 3,
+    "weekend_percent": 9.5,
     "peak_month": 1,
     "active_days": 9,
     "busiest_day": {
@@ -412,6 +413,47 @@ expression: "serde_json::to_string_pretty(&report).unwrap()"
         "name": "navigation",
         "count": 3,
         "percent": 11.1
+      }
+    ]
+  },
+  "extras": {
+    "longest": {
+      "command": "plain line written after EXTENDED_HISTORY was turned off",
+      "length": 56,
+      "pipes": 0
+    },
+    "pipes": {
+      "pipelines": 3,
+      "most": 1,
+      "into": [
+        {
+          "name": "grep",
+          "count": 2,
+          "percent": 66.7
+        },
+        {
+          "name": "tee",
+          "count": 1,
+          "percent": 33.3
+        }
+      ]
+    },
+    "typos": [],
+    "rage": null,
+    "failures": null,
+    "slowest": [
+      {
+        "command": "git add",
+        "seconds": 2.0
+      }
+    ],
+    "newcomers": [],
+    "abandoned": [],
+    "editors": [
+      {
+        "name": "vim",
+        "count": 1,
+        "percent": 100.0
       }
     ]
   },

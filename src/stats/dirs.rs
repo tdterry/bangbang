@@ -130,6 +130,7 @@ mod tests {
             top: 10,
             home: Some(PathBuf::from("/home/me")),
             private,
+            command_exists: None,
         }
     }
 
@@ -138,6 +139,7 @@ mod tests {
             when: None,
             cwd,
             commands: cmdparse::parse(line, dialect, &Aliases::default()),
+            ..Default::default()
         }
     }
 
