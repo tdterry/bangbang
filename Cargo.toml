@@ -2,6 +2,20 @@
 name = "bangbang"
 version = "0.1.0"
 edition = "2024"
+authors = ["Travis Terry"]
+description = "Your year in the shell, re-run: an animated recap of your shell history"
+license = "MIT OR Apache-2.0"
+repository = "https://github.com/tdterry/bangbang"
+homepage = "https://github.com/tdterry/bangbang"
+readme = "README.md"
+keywords = ["shell", "history", "cli", "tui", "year-in-review"]
+categories = ["command-line-utilities"]
+
+[package.metadata.wix]
+upgrade-guid = "268B4E16-4054-4BF7-A1DF-27685DF7A285"
+path-guid = "A1EE785F-0544-4226-9DF7-C2BB712EC739"
+license = false
+eula = false
 
 [dependencies]
 anyhow = "1.0.105"
@@ -20,3 +34,8 @@ unicode-width = "0.2.3"
 [dev-dependencies]
 insta = "1.49.0"
 tempfile = "3.27.0"
+
+# The profile that 'dist' will build with
+[profile.dist]
+inherits = "release"
+lto = "thin"
