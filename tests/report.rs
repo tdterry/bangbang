@@ -289,6 +289,7 @@ mod live {
             theme: ThemeName::Neon,
             tz,
             autoplay: None,
+            animate: true,
         }
     }
 
@@ -344,13 +345,27 @@ mod live {
         assert!(end.contains("Commit to the bit."), "{end}");
         assert!(end.lines().last().unwrap().contains("q quit"));
         assert!(app.animating(), "confetti keeps falling on the #1 card");
+        assert!(!end.contains(" skip "), "no skip key any more");
+    }
 
-        // `s` skips animations: the next card is finished the moment it appears.
-        app.key(KeyCode::Char('s'));
+    #[test]
+    fn without_animation_cards_appear_finished() {
+        let report = report(&[("zsh_history", Shell::Zsh)], 5);
+        let tz = TimeZone::UTC;
+        let mut app = App::new(
+            &report,
+            &Options {
+                animate: false,
+                ..options(&tz)
+            },
+        );
         app.key(KeyCode::Right);
         assert_eq!(app.progress(), 1.0);
-        assert!(!app.animating());
-        assert!(screen(&app, 80, 30).contains("TOP COMMANDS"));
+        assert!(!app.animating(), "no confetti either");
+        let screen = screen(&app, 80, 30);
+        assert!(screen.contains("Commit to the bit."), "{screen}");
+        app.key(KeyCode::Char('s'));
+        assert_eq!(app.card(), Card::NumberOne, "s does nothing");
     }
 
     #[test]

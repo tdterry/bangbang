@@ -138,7 +138,7 @@ A small embedded table (`assets/categories.toml`, embedded with `include_str!`) 
 
 ## 6. Presentation and animation
 
-**Flow**: alt-screen slideshow. One card per screen. `→`/`space`/`enter` = next, `←` = back, `q`/`esc` = quit, `s` = skip animations. Auto-advance after N seconds with `--autoplay`.
+**Flow**: alt-screen slideshow. One card per screen. `→`/`space`/`enter` = next, `←` = back, `q`/`esc` = quit. `--no-animation` shows each card finished. Auto-advance after N seconds with `--autoplay`.
 
 **Animation primitives** (one event loop: poll `crossterm` input with a ~33ms timeout, then redraw, for ~30 fps; each card holds a `progress: f32` from 0→1 with easing; `tachyonfx` effects take the frame delta):
 - **Count-up numbers** — big FIGlet digits roll from 0 to the final value with ease-out.
@@ -230,7 +230,7 @@ The key boundary: **`stats` knows nothing about rendering, and `render` knows no
 
 **M5 — Animation** ✅ done 2026-12-10 (manual terminal pass still to do)
 - Event loop and deck, `tachyonfx` transitions, easing, count-up, growing bars, typewriter, gradient sweep, transitions, confetti.
-- Keyboard nav, `--autoplay`, resize handling, `s` to skip.
+- Keyboard nav, `--autoplay`, resize handling, `--no-animation` (replaced an `s` skip key, which was confusing).
 - Manual test pass in iTerm2, Terminal.app, GNOME Terminal, Windows Terminal, legacy conhost, VS Code terminal, tmux.
 - Done: `render::live::App` is a clock-free state machine (`key`, `tick(dt)`, `draw`), tested with synthetic keys and `TestBackend`; `run` adds the crossterm loop (33ms frames while moving, 250ms polls when still). Cards dissolve in, then count up / grow / type out; confetti on the #1 and outro cards. Hand-rolled effects instead of `tachyonfx`: the dissolve and confetti were ~60 lines, not worth a dependency. Gradient sweep skipped. Not yet checked by hand in real terminals.
 

@@ -9,7 +9,7 @@ cargo run --release -- --static      # every card at once (the default when pipe
 cargo run --release -- --json        # raw stats
 ```
 
-In the slideshow: `→` / `space` / `enter` next, `←` back, `Home` / `End` first and last, `s` skip animations, `q` / `Esc` quit.
+In the slideshow: `→` / `space` / `enter` next, `←` back, `Home` / `End` first and last, `q` / `Esc` quit.
 
 ## Options
 
@@ -26,6 +26,7 @@ In the slideshow: `→` / `space` / `enter` next, `←` back, `Home` / `End` fir
 | `--ascii` | Plain ASCII instead of box-drawing and block characters, for old consoles and fonts |
 | `--static` | Print every card at once instead of the slideshow |
 | `--autoplay [SECONDS]` | Advance the slideshow on its own, SECONDS after each card settles (default 4) |
+| `--no-animation` | Play the slideshow without animations: each card appears finished |
 | `--json` | Print stats as JSON |
 | `--no-color` | No colors (`NO_COLOR` works too). Otherwise colors fit the terminal: 24-bit, 256, or 16 |
 
