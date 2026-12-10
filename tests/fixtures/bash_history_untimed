@@ -1,0 +1,5 @@
+ls
+cd projects
+ls -la
+git status
+gti status

@@ -1,0 +1,22 @@
+ls from before timestamps were on
+: 1735732800:0;git log --oneline
+: 1767268800:0;git status
+: 1767268810:2;git add -A && git commit -m "first commit of 2026"
+: 1767268900:0;gst
+: 1767355200:5;docker compose -f dev.yml up -d
+: 1767355300:0;k -n prod get pods | grep api
+: 1770000000:0;for f in *.log; do\
+  gzip "$f"\
+done
+: 1770000100:0;sudo -E apt update && sudo apt upgrade -y
+: 1775000000:0;cargo build --release 2>&1 | tee build.log
+: 1775000100:0;cargo test
+: 1775000200:0;FOO=1 cargo run -- --year 2026
+: 1780000000:0;npm run build:prod
+: 1780000100:0;cd ~/work/bangbang
+: 1785000000:0;git status
+: 1785000100:0;git push origin feature/recap
+: 1790000000:0;vim src/main.rs
+: 1790000100:0;git status
+plain line written after EXTENDED_HISTORY was turned off
+: 1796000000:0;echo "a | b ; c" && ls -la

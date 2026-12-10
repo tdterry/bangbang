@@ -1,0 +1,33 @@
+---
+source: tests/report.rs
+expression: "plain_text(&report, 60)"
+---
+  $ !!
+  bangbang --year 2026
+
+  ██╗██╗
+  ██║██║
+  ██║██║  bangbang
+  ╚═╝╚═╝  your 2026 in the shell, re-run.
+  ██╗██╗
+  ╚═╝╚═╝
+
+  !! 2026 AT A GLANCE
+  18  commands
+  14  different programs
+  Jan 1 → Nov 30
+  zsh  ~/tests/fixtures/zsh_history  18 commands
+
+  !! TOP COMMANDS
+  1 git    ████████████████████████  7  30.4%
+  2 cargo  ██████████▍               3  13.0%
+  3 apt    ██████▉                   2   8.7%
+
+  !! TOP SUBCOMMANDS
+  1 git status   ████████████████████████  4  57.1% of git
+  2 apt update   ██████                    1  50.0% of apt
+  3 apt upgrade  ██████                    1  50.0% of apt
+
+  !! NOTES
+  · 1 older command has no timestamp and was left out.
+  · 1 command had no timestamp and took the time of the command before.
