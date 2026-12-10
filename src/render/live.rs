@@ -35,8 +35,11 @@ pub struct Options<'a> {
     pub ascii: bool,
     pub theme: ThemeName,
     pub tz: &'a TimeZone,
-    /// Move to the next card this long after the current one finishes animating.
-    pub autoplay: Option<Duration>,
+    /// Whether the slideshow starts advancing on its own. Moving by hand turns it off;
+    /// `a` turns it back on.
+    pub autoplay: bool,
+    /// How long autoplay waits after a card finishes animating.
+    pub autoplay_delay: Duration,
     /// Show each card finished, with no dissolve, counting, or confetti.
     pub animate: bool,
 }
@@ -51,7 +54,10 @@ pub struct App<'a> {
     clock: Duration,
     /// Whether cards animate in, or appear finished.
     animate: bool,
-    autoplay: Option<Duration>,
+    autoplay: bool,
+    autoplay_delay: Duration,
+    /// Time since autoplay was last turned on, so it waits a full delay before moving.
+    autoplay_elapsed: Duration,
     quit: bool,
     theme: Theme,
     glyphs: Glyphs,
@@ -69,6 +75,8 @@ impl<'a> App<'a> {
             clock: Duration::ZERO,
             animate: opts.animate,
             autoplay: opts.autoplay,
+            autoplay_delay: opts.autoplay_delay,
+            autoplay_elapsed: Duration::ZERO,
             quit: false,
             theme: Theme::get(opts.theme),
             glyphs: Glyphs::new(opts.ascii),
@@ -85,20 +93,37 @@ impl<'a> App<'a> {
         self.quit
     }
 
+    pub fn autoplay(&self) -> bool {
+        self.autoplay
+    }
+
     pub fn key(&mut self, code: KeyCode) {
-        match code {
+        let target = match code {
             KeyCode::Right
             | KeyCode::Char(' ' | 'l' | 'n')
             | KeyCode::Enter
-            | KeyCode::PageDown => self.go(self.index + 1),
+            | KeyCode::PageDown => self.index + 1,
             KeyCode::Left | KeyCode::Char('h' | 'p') | KeyCode::Backspace | KeyCode::PageUp => {
-                self.go(self.index.saturating_sub(1))
+                self.index.saturating_sub(1)
             }
-            KeyCode::Home | KeyCode::Char('g') => self.go(0),
-            KeyCode::End | KeyCode::Char('G') => self.go(self.deck.len() - 1),
-            KeyCode::Char('q') | KeyCode::Esc => self.quit = true,
-            _ => {}
-        }
+            KeyCode::Home | KeyCode::Char('g') => 0,
+            KeyCode::End | KeyCode::Char('G') => self.deck.len() - 1,
+            KeyCode::Char('a') => {
+                if !self.autoplay {
+                    self.autoplay = true;
+                    self.autoplay_elapsed = Duration::ZERO;
+                }
+                return;
+            }
+            KeyCode::Char('q') | KeyCode::Esc => {
+                self.quit = true;
+                return;
+            }
+            _ => return,
+        };
+        // Moving by hand means the reader has taken over.
+        self.autoplay = false;
+        self.go(target);
     }
 
     fn go(&mut self, index: usize) {
@@ -113,8 +138,10 @@ impl<'a> App<'a> {
     pub fn tick(&mut self, dt: Duration) {
         self.elapsed += dt;
         self.clock += dt;
-        if let Some(wait) = self.autoplay
-            && self.elapsed >= REVEAL + ANIMATION + wait
+        self.autoplay_elapsed += dt;
+        if self.autoplay
+            && self.elapsed >= REVEAL + ANIMATION + self.autoplay_delay
+            && self.autoplay_elapsed >= self.autoplay_delay
             && self.index + 1 < self.deck.len()
         {
             self.go(self.index + 1);
@@ -204,12 +231,25 @@ impl<'a> App<'a> {
             })
             .flat_map(|dot| [dot, Span::raw(" ")])
             .collect();
-        let keys = if self.glyphs.ascii {
-            "  <- -> move  q quit"
+        let arrows = if self.glyphs.ascii {
+            "<- ->"
         } else {
-            "  ← → move  q quit"
+            "← →"
         };
-        spans.push(Span::styled(keys, dim));
+        spans.push(Span::styled(format!("  {arrows} move  "), dim));
+        if self.autoplay {
+            spans.push(Span::styled(
+                if self.glyphs.ascii {
+                    "> auto"
+                } else {
+                    "▶ auto"
+                },
+                Style::new().fg(color(self.theme.accent)),
+            ));
+        } else {
+            spans.push(Span::styled("a autoplay", dim));
+        }
+        spans.push(Span::styled("  q quit", dim));
         Paragraph::new(Line::from(spans).centered())
     }
 

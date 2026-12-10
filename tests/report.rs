@@ -288,7 +288,8 @@ mod live {
             ascii: false,
             theme: ThemeName::Neon,
             tz,
-            autoplay: None,
+            autoplay: false,
+            autoplay_delay: Duration::from_secs(1),
             animate: true,
         }
     }
@@ -375,10 +376,11 @@ mod live {
         let mut app = App::new(
             &report,
             &Options {
-                autoplay: Some(Duration::from_secs(1)),
+                autoplay: true,
                 ..options(&tz)
             },
         );
+        assert!(screen(&app, 80, 30).contains("auto"));
         app.tick(Duration::from_secs(1));
         assert_eq!(app.card(), Card::Intro);
         app.tick(Duration::from_secs(2));
@@ -387,6 +389,37 @@ mod live {
             app.tick(Duration::from_millis(500));
         }
         assert_eq!(app.card(), Card::Notes, "autoplay stops at the end");
+    }
+
+    #[test]
+    fn moving_by_hand_stops_autoplay_and_a_restarts_it() {
+        let report = report(&[("zsh_history", Shell::Zsh)], 5);
+        let tz = TimeZone::UTC;
+        let mut app = App::new(
+            &report,
+            &Options {
+                autoplay: true,
+                ..options(&tz)
+            },
+        );
+        app.key(KeyCode::Right);
+        assert!(!app.autoplay());
+        assert!(screen(&app, 80, 30).contains("a autoplay"));
+        app.tick(Duration::from_secs(60));
+        assert_eq!(app.card(), Card::NumberOne, "stays put with autoplay off");
+
+        // Turned back on, it waits a full delay before moving, even on a finished card.
+        app.key(KeyCode::Char('a'));
+        assert!(app.autoplay());
+        app.tick(Duration::from_millis(500));
+        assert_eq!(app.card(), Card::NumberOne);
+        app.tick(Duration::from_millis(600));
+        assert_eq!(app.card(), Card::TopCommands);
+
+        app.key(KeyCode::Left);
+        assert!(!app.autoplay(), "back stops it too");
+        app.key(KeyCode::Char('q'));
+        assert!(app.should_quit());
     }
 
     #[test]
