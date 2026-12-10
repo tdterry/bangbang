@@ -52,6 +52,10 @@ struct Cli {
     #[arg(long, default_value_t = 10, value_name = "N")]
     top: usize,
 
+    /// Show only the last part of each directory (`…/app` instead of `~/clients/acme/app`).
+    #[arg(long)]
+    private: bool,
+
     /// Turn off colors. Setting NO_COLOR does the same.
     #[arg(long)]
     no_color: bool,
@@ -75,6 +79,7 @@ fn main() -> Result<()> {
             tz: tz.clone(),
             top: cli.top,
             home,
+            private: cli.private,
         },
     );
 

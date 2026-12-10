@@ -35,6 +35,7 @@ fn report_from(mut histories: Vec<History>, top: usize) -> Report {
             tz: TimeZone::UTC,
             top,
             home: Some(PathBuf::from(env!("CARGO_MANIFEST_DIR"))),
+            private: false,
         },
     );
     // Snapshots use `/` so they match on Windows too.

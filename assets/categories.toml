@@ -1,0 +1,117 @@
+# Program categories for the shell-personality card.
+#
+# Each table is one category. `programs` are exact names (lowercase; PowerShell cmdlets are
+# lowercased before lookup). `prefixes` catch families of tools, e.g. "kube" for kubectx.
+# A program may appear in only one category; a test checks this.
+
+[vcs]
+label = "version control"
+title = "The Git Historian"
+blurb = "You commit, you diff, you rebase. The past is never really past."
+programs = ["git", "gh", "glab", "hg", "svn", "tig", "lazygit", "jj", "git-lfs", "pre-commit"]
+
+[containers]
+label = "containers"
+title = "The Containerizer"
+blurb = "Works on your machine? Ship the machine."
+programs = [
+  "docker", "docker-compose", "podman", "kubectl", "k9s", "helm", "kind", "minikube", "oc",
+  "nerdctl", "colima", "skaffold", "tilt", "stern", "argocd", "kustomize", "k3d", "crictl",
+]
+prefixes = ["kube"]
+
+[cloud]
+label = "cloud & infra"
+title = "The Cloud Whisperer"
+blurb = "Somewhere a data center hums your name."
+programs = [
+  "aws", "gcloud", "gsutil", "az", "terraform", "tofu", "terragrunt", "pulumi", "doctl",
+  "flyctl", "fly", "vercel", "netlify", "heroku", "eksctl", "sam", "cdk", "ansible",
+  "ansible-playbook", "packer", "vault", "consul", "nomad",
+]
+
+[editors]
+label = "editors"
+title = "The Vim Monk"
+blurb = "You live inside your editor, and the editor lives inside your terminal."
+programs = [
+  "vim", "nvim", "vi", "nano", "emacs", "emacsclient", "code", "hx", "helix", "micro", "subl",
+  "zed", "cursor", "kak", "ed", "notepad", "mate", "idea", "pico",
+]
+
+[languages]
+label = "languages & builds"
+title = "The Polyglot"
+blurb = "Compilers fear you. Interpreters respect you."
+programs = [
+  "go", "cargo", "rustc", "node", "deno", "bun", "python", "python3", "ruby", "irb", "java",
+  "javac", "mvn", "gradle", "gradlew", "dotnet", "php", "perl", "swift", "swiftc", "kotlin",
+  "ghc", "ghci", "stack", "cabal", "elixir", "iex", "mix", "erl", "clang", "gcc", "g++", "cc",
+  "zig", "tsc", "ts-node", "npx", "make", "just", "cmake", "ninja", "bazel", "meson", "task",
+  "nx", "turbo", "jest", "pytest", "vitest", "lua", "julia", "r", "rscript", "scala", "sbt",
+]
+
+[packages]
+label = "package managers"
+title = "The Collector"
+blurb = "Why write it when you can install it?"
+programs = [
+  "npm", "yarn", "pnpm", "pip", "pip3", "pipx", "uv", "poetry", "brew", "apt", "apt-get",
+  "dnf", "yum", "pacman", "yay", "paru", "zypper", "apk", "gem", "bundle", "composer", "choco",
+  "winget", "scoop", "nix", "nix-env", "port", "conda", "mamba", "mise", "asdf", "nvm",
+  "pyenv", "rbenv", "rustup", "sdk", "snap", "flatpak",
+]
+
+[navigation]
+label = "navigation"
+title = "The Wanderer"
+blurb = "Not all who wander are lost. Some are just looking for the right directory."
+programs = [
+  "cd", "ls", "ll", "la", "pwd", "z", "zi", "j", "pushd", "popd", "tree", "eza", "exa",
+  "lsd", "dir", "zoxide", "broot", "ranger", "yazi", "nnn", "lf", "get-childitem",
+  "set-location", "get-location",
+]
+
+[files]
+label = "file wrangling"
+title = "The Organizer"
+blurb = "A place for everything, and everything moved there with mv."
+programs = [
+  "cp", "mv", "rm", "mkdir", "rmdir", "touch", "chmod", "chown", "ln", "find", "fd", "tar",
+  "zip", "unzip", "gzip", "gunzip", "xz", "7z", "rsync", "du", "df", "stat", "file",
+  "remove-item", "copy-item", "move-item", "new-item", "rename-item", "trash",
+]
+
+[text]
+label = "text & search"
+title = "The Detective"
+blurb = "Every log line hides a clue, and you grep them all."
+programs = [
+  "grep", "egrep", "rg", "ag", "ack", "sed", "awk", "gawk", "jq", "yq", "less", "more", "cat",
+  "bat", "head", "tail", "wc", "sort", "uniq", "cut", "tr", "xargs", "diff", "tee", "column",
+  "fzf", "select-string", "where-object", "foreach-object", "sort-object", "select-object",
+  "get-content", "where", "each",
+]
+
+[network]
+label = "network"
+title = "The Packet Sniffer"
+blurb = "You speak fluent HTTP, and a little DNS on the side."
+programs = [
+  "curl", "wget", "http", "https", "xh", "httpie", "ssh", "scp", "sftp", "mosh", "ping",
+  "dig", "nslookup", "host", "whois", "nc", "netcat", "ncat", "telnet", "traceroute", "mtr",
+  "nmap", "openssl", "tcpdump", "netstat", "ss", "ifconfig", "ip", "grpcurl", "websocat",
+  "invoke-webrequest", "invoke-restmethod", "test-netconnection",
+]
+
+[system]
+label = "system"
+title = "The Sysadmin"
+blurb = "You keep the lights on, and you know which process to kill when they flicker."
+programs = [
+  "ps", "top", "htop", "btop", "kill", "killall", "pkill", "pgrep", "systemctl", "journalctl",
+  "launchctl", "service", "free", "uptime", "lsof", "watch", "crontab", "dmesg", "uname",
+  "whoami", "id", "env", "printenv", "export", "which", "where.exe", "sudo", "su", "mount",
+  "umount", "get-process", "stop-process", "get-service", "restart-service", "tmux", "screen",
+  "history", "source", "exit", "clear", "open", "xdg-open", "man", "tldr",
+]

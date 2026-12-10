@@ -218,9 +218,10 @@ The key boundary: **`stats` knows nothing about rendering, and `render` knows no
 - Cross-source dedupe. Data-quality summary.
 - CI matrix on `ubuntu`, `macos`, `windows` runners: `fmt --check`, `clippy -D warnings`, `nextest`.
 
-**M3 — Full stat set**
+**M3 — Full stat set** ✅ done 2026-12-10
 - Time-based cards (heatmap, monthly, busiest day, streak, night owl), directories (atuin + `cd` inference), personality, redactor.
 - Golden tests: fixed fixture history → expected JSON.
+- Done: categories live in `assets/categories.toml` (with `prefixes` so tools like `kubecontrol` match `kube*`); `--private` shows only the last folder of each path. The redactor moved to M6, where the first card that shows raw command lines (longest one-liner) needs it.
 
 **M4 — Static rendering**
 - ratatui card widgets, bar charts, heatmap, FIGlet banners, themes, color downsampling, `--ascii`, narrow-terminal layout.

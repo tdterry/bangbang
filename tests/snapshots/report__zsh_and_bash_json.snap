@@ -129,6 +129,292 @@ expression: "serde_json::to_string_pretty(&report).unwrap()"
       "percent": 14.3
     }
   ],
+  "time": {
+    "dated_commands": 21,
+    "heatmap": [
+      [
+        1,
+        0,
+        2,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        3,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0
+      ],
+      [
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        3
+      ],
+      [
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        1,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0
+      ],
+      [
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        3,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        4,
+        0,
+        0,
+        0
+      ],
+      [
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        2,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0
+      ],
+      [
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        2,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0
+      ],
+      [
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0
+      ]
+    ],
+    "by_month": [
+      7,
+      3,
+      3,
+      0,
+      2,
+      0,
+      2,
+      0,
+      3,
+      0,
+      1,
+      0
+    ],
+    "peak_hour": 12,
+    "peak_weekday": 3,
+    "peak_month": 1,
+    "active_days": 9,
+    "busiest_day": {
+      "date": "2026-01-01",
+      "commands": 5,
+      "top_programs": [
+        {
+          "name": "git",
+          "count": 4,
+          "percent": 57.1
+        },
+        {
+          "name": "cd",
+          "count": 1,
+          "percent": 14.3
+        },
+        {
+          "name": "grep",
+          "count": 1,
+          "percent": 14.3
+        }
+      ]
+    },
+    "longest_streak": {
+      "days": 2,
+      "start": "2026-01-01",
+      "end": "2026-01-02"
+    },
+    "rhythm": {
+      "title": "Nine-to-Fiver",
+      "night_percent": 14.3,
+      "morning_percent": 4.8
+    }
+  },
+  "directories": {
+    "worked_in": [],
+    "cd_targets": [
+      {
+        "name": "/var/log",
+        "count": 1,
+        "percent": 50.0
+      },
+      {
+        "name": "~/work/bangbang",
+        "count": 1,
+        "percent": 50.0
+      }
+    ],
+    "cd_count": 2,
+    "parent_jumps": 0
+  },
+  "personality": {
+    "title": "The Git Historian",
+    "blurb": "You commit, you diff, you rebase. The past is never really past.",
+    "category": "version control",
+    "percent": 25.9,
+    "breakdown": [
+      {
+        "name": "version control",
+        "count": 7,
+        "percent": 25.9
+      },
+      {
+        "name": "languages & builds",
+        "count": 5,
+        "percent": 18.5
+      },
+      {
+        "name": "text & search",
+        "count": 4,
+        "percent": 14.8
+      },
+      {
+        "name": "containers",
+        "count": 3,
+        "percent": 11.1
+      },
+      {
+        "name": "navigation",
+        "count": 3,
+        "percent": 11.1
+      }
+    ]
+  },
   "data_quality": {
     "dated": 21,
     "inferred": 2,
