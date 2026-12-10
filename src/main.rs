@@ -7,7 +7,7 @@ use jiff::ZonedDateTime;
 use jiff::tz::TimeZone;
 
 use bangbang::aliases::Aliases;
-use bangbang::render::{ColorLevel, Painter, text};
+use bangbang::render::{ColorLevel, ThemeName, text};
 use bangbang::sources::{self, History, Locations, Shell};
 use bangbang::stats;
 
@@ -56,6 +56,15 @@ struct Cli {
     #[arg(long)]
     private: bool,
 
+    /// Color theme.
+    #[arg(long, value_enum, default_value_t = ThemeName::Neon)]
+    theme: ThemeName,
+
+    /// Draw with plain ASCII instead of box-drawing and block characters, for old consoles
+    /// and fonts that lack them.
+    #[arg(long)]
+    ascii: bool,
+
     /// Turn off colors. Setting NO_COLOR does the same.
     #[arg(long)]
     no_color: bool,
@@ -86,8 +95,16 @@ fn main() -> Result<()> {
     let output = if cli.json {
         serde_json::to_string_pretty(&report)? + "\n"
     } else {
-        let painter = Painter::new(color_level(cli.no_color));
-        text::render(&report, &painter, &tz, terminal_columns())
+        text::render(
+            &report,
+            &text::Options {
+                level: color_level(cli.no_color),
+                ascii: cli.ascii,
+                theme: cli.theme,
+                columns: terminal_columns(),
+                tz: &tz,
+            },
+        )
     };
     write_stdout(&output)
 }
@@ -182,17 +199,22 @@ fn color_level(no_color: bool) -> ColorLevel {
     // Honors NO_COLOR, FORCE_COLOR, and whether stdout is a terminal.
     match supports_color::on(supports_color::Stream::Stdout) {
         Some(level) if level.has_16m => ColorLevel::TrueColor,
+        Some(level) if level.has_256 => ColorLevel::Ansi256,
         Some(_) => ColorLevel::Basic,
         None => ColorLevel::None,
     }
 }
 
-/// The terminal's width, from `$COLUMNS` when set, else 80.
-/// The animated view will query the terminal directly.
-fn terminal_columns() -> usize {
+/// The width to draw at: `$COLUMNS` when set, else the terminal's width, else 80.
+fn terminal_columns() -> u16 {
     std::env::var("COLUMNS")
         .ok()
         .and_then(|c| c.parse().ok())
+        .or_else(|| {
+            ratatui::crossterm::terminal::size()
+                .ok()
+                .map(|(columns, _)| columns)
+        })
         .filter(|&c| c > 0)
         .unwrap_or(80)
 }
