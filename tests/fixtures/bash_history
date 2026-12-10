@@ -1,0 +1,9 @@
+#1767300000
+cd /var/log
+#1767300060
+tail -f syslog | grep -i error
+#1772000000
+make test
+make build
+#1790000000
+kubectl get pods -A
