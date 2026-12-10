@@ -175,7 +175,6 @@ expression: "plain_text(&report, 100)"
 │    "sqlite"`.                                                                    │
 │  · 1 command was recorded by more than one history (like zsh's and atuin's) and  │
 │    counted once.                                                                 │
-│  · 1 older command has no timestamp and was left out.                            │
 │  · 2 commands had no timestamp and took the time of the command before.          │
 │                                                                                  │
 ╰──────────────────────────────────────────────────────────────────────────────────╯

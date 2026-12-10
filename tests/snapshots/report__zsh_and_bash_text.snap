@@ -160,7 +160,6 @@ expression: "plain_text(&report, 80)"
 
 ╭ !! NOTES ────────────────────────────────────────────────────────────────────╮
 │                                                                              │
-│  · 1 older command has no timestamp and was left out.                        │
 │  · 2 commands had no timestamp and took the time of the command before.      │
 │                                                                              │
 ╰──────────────────────────────────────────────────────────────────────────────╯

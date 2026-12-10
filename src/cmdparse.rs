@@ -555,7 +555,7 @@ fn is_subcommand_word(word: &str) -> bool {
 }
 
 /// Re-quotes a word so it survives being parsed again after alias expansion.
-fn quote(word: &str) -> String {
+pub(crate) fn quote(word: &str) -> String {
     let plain = !word.is_empty()
         && word
             .chars()

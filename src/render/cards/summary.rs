@@ -233,21 +233,6 @@ pub fn notes(report: &Report) -> Vec<String> {
             count(q.duplicates, "command was", "commands were")
         ));
     }
-    if q.undated_skipped > 0 {
-        notes.push(format!(
-            "{} no timestamp and {} left out.",
-            count(
-                q.undated_skipped,
-                "older command has",
-                "older commands have"
-            ),
-            if q.undated_skipped == 1 {
-                "was"
-            } else {
-                "were"
-            }
-        ));
-    }
     if q.inferred > 0 {
         notes.push(format!(
             "{} no timestamp and took the time of the command before.",

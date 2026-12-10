@@ -148,7 +148,6 @@ expression: text
 
 + !! NOTES --------------------------------------------------------------------+
 |                                                                              |
-|  - 1 older command has no timestamp and was left out.                        |
 |  - 1 command had no timestamp and took the time of the command before.       |
 |                                                                              |
 +------------------------------------------------------------------------------+
