@@ -228,10 +228,11 @@ The key boundary: **`stats` knows nothing about rendering, and `render` knows no
 - Golden snapshot tests of rendered cards at fixed width with color disabled.
 - Done: each card is a pure function (report, width, progress 0→1) → styled lines, framed and drawn into a ratatui `Buffer`; one pass downsamples 24-bit theme colors to 256/16/none; static output writes the buffer as ANSI text. Overlong lines wrap; the full banner fits 80 columns. M5 animates by stepping `progress`.
 
-**M5 — Animation**
+**M5 — Animation** ✅ done 2026-12-10 (manual terminal pass still to do)
 - Event loop and deck, `tachyonfx` transitions, easing, count-up, growing bars, typewriter, gradient sweep, transitions, confetti.
 - Keyboard nav, `--autoplay`, resize handling, `s` to skip.
 - Manual test pass in iTerm2, Terminal.app, GNOME Terminal, Windows Terminal, legacy conhost, VS Code terminal, tmux.
+- Done: `render::live::App` is a clock-free state machine (`key`, `tick(dt)`, `draw`), tested with synthetic keys and `TestBackend`; `run` adds the crossterm loop (33ms frames while moving, 250ms polls when still). Cards dissolve in, then count up / grow / type out; confetti on the #1 and outro cards. Hand-rolled effects instead of `tachyonfx`: the dissolve and confetti were ~60 lines, not worth a dependency. Gradient sweep skipped. Not yet checked by hand in real terminals.
 
 **M6 — Fun extras and release**
 - v1.1 cards from §5.

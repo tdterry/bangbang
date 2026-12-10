@@ -272,3 +272,129 @@ fn color_levels_and_themes_change_only_the_escape_codes() {
         assert_eq!(strip(styled), plain);
     }
 }
+
+mod live {
+    use super::*;
+    use bangbang::render::cards::Card;
+    use bangbang::render::live::{App, Options};
+    use ratatui::Terminal;
+    use ratatui::backend::TestBackend;
+    use ratatui::crossterm::event::KeyCode;
+    use std::time::Duration;
+
+    fn options(tz: &TimeZone) -> Options<'_> {
+        Options {
+            level: ColorLevel::None,
+            ascii: false,
+            theme: ThemeName::Neon,
+            tz,
+            autoplay: None,
+        }
+    }
+
+    fn screen(app: &App, width: u16, height: u16) -> String {
+        let mut terminal = Terminal::new(TestBackend::new(width, height)).unwrap();
+        terminal.draw(|frame| app.draw(frame)).unwrap();
+        let buf = terminal.backend().buffer();
+        buf.content
+            .chunks(width.max(1) as usize)
+            .map(|row| row.iter().map(|c| c.symbol()).collect::<String>())
+            .collect::<Vec<_>>()
+            .join("\n")
+    }
+
+    #[test]
+    fn keys_move_through_the_deck_and_quit() {
+        let report = report(&[("zsh_history", Shell::Zsh)], 5);
+        let tz = TimeZone::UTC;
+        let mut app = App::new(&report, &options(&tz));
+        assert_eq!(app.card(), Card::Intro);
+        app.key(KeyCode::Left);
+        assert_eq!(app.card(), Card::Intro, "back stops at the first card");
+        app.key(KeyCode::Right);
+        assert_eq!(app.card(), Card::NumberOne);
+        app.key(KeyCode::Char(' '));
+        assert_eq!(app.card(), Card::TopCommands);
+        app.key(KeyCode::End);
+        assert_eq!(app.card(), Card::Notes);
+        app.key(KeyCode::Right);
+        assert_eq!(app.card(), Card::Notes, "next stops at the last card");
+        app.key(KeyCode::Home);
+        assert_eq!(app.card(), Card::Intro);
+        assert!(!app.should_quit());
+        app.key(KeyCode::Char('q'));
+        assert!(app.should_quit());
+    }
+
+    #[test]
+    fn cards_animate_in_and_settle() {
+        let report = report(&[("zsh_history", Shell::Zsh)], 5);
+        let tz = TimeZone::UTC;
+        let mut app = App::new(&report, &options(&tz));
+        app.key(KeyCode::Right);
+        assert_eq!(app.progress(), 0.0);
+        let start = screen(&app, 80, 30);
+        assert!(!start.contains("Commit to the bit."), "{start}");
+
+        app.tick(Duration::from_secs(5));
+        assert_eq!(app.progress(), 1.0);
+        let end = screen(&app, 80, 30);
+        assert!(end.contains("YOUR #1 COMMAND"), "{end}");
+        assert!(end.contains("7 runs"), "{end}");
+        assert!(end.contains("Commit to the bit."), "{end}");
+        assert!(end.lines().last().unwrap().contains("q quit"));
+        assert!(app.animating(), "confetti keeps falling on the #1 card");
+
+        // `s` skips animations: the next card is finished the moment it appears.
+        app.key(KeyCode::Char('s'));
+        app.key(KeyCode::Right);
+        assert_eq!(app.progress(), 1.0);
+        assert!(!app.animating());
+        assert!(screen(&app, 80, 30).contains("TOP COMMANDS"));
+    }
+
+    #[test]
+    fn autoplay_advances_after_each_card_finishes() {
+        let report = report(&[("zsh_history", Shell::Zsh)], 5);
+        let tz = TimeZone::UTC;
+        let mut app = App::new(
+            &report,
+            &Options {
+                autoplay: Some(Duration::from_secs(1)),
+                ..options(&tz)
+            },
+        );
+        app.tick(Duration::from_secs(1));
+        assert_eq!(app.card(), Card::Intro);
+        app.tick(Duration::from_secs(2));
+        assert_eq!(app.card(), Card::NumberOne);
+        for _ in 0..100 {
+            app.tick(Duration::from_millis(500));
+        }
+        assert_eq!(app.card(), Card::Notes, "autoplay stops at the end");
+    }
+
+    #[test]
+    fn every_card_draws_at_odd_sizes() {
+        let report = report(
+            &[("zsh_history", Shell::Zsh), ("bash_history", Shell::Bash)],
+            10,
+        );
+        let tz = TimeZone::UTC;
+        let mut app = App::new(&report, &options(&tz));
+        for (w, h) in [(120, 50), (80, 24), (40, 12), (20, 5), (1, 1), (0, 0)] {
+            app.key(KeyCode::Home);
+            loop {
+                for t in [0, 100, 400, 1000, 3000] {
+                    app.tick(Duration::from_millis(t));
+                    screen(&app, w, h);
+                }
+                let before = app.card();
+                app.key(KeyCode::Right);
+                if app.card() == before {
+                    break;
+                }
+            }
+        }
+    }
+}
