@@ -2,7 +2,7 @@
 
 use std::collections::HashMap;
 
-use crate::cmdparse;
+use crate::cmdparse::{self, Dialect};
 
 #[derive(Debug, Default, Clone)]
 pub struct Aliases {
@@ -42,7 +42,7 @@ impl Aliases {
     /// In an rc file only `alias …` lines count, since `name=value` there sets a variable.
     fn add(&mut self, text: &str, bare_definitions: bool) {
         for line in text.lines() {
-            for words in cmdparse::split(line) {
+            for words in cmdparse::split(line, Dialect::Posix) {
                 let mut words = words.as_slice();
                 while let Some((first, rest)) = words.split_first()
                     && matches!(first.as_str(), "then" | "do" | "else" | "{")

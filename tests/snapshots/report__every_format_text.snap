@@ -1,0 +1,62 @@
+---
+source: tests/report.rs
+expression: "plain_text(&report, 100)"
+---
+  $ !!
+  bangbang --year 2026
+
+  ██╗██╗  ██████╗  █████╗ ███╗   ██╗ ██████╗ ██████╗  █████╗ ███╗   ██╗ ██████╗ 
+  ██║██║  ██╔══██╗██╔══██╗████╗  ██║██╔════╝ ██╔══██╗██╔══██╗████╗  ██║██╔════╝ 
+  ██║██║  ██████╔╝███████║██╔██╗ ██║██║  ███╗██████╔╝███████║██╔██╗ ██║██║  ███╗
+  ╚═╝╚═╝  ██╔══██╗██╔══██║██║╚██╗██║██║   ██║██╔══██╗██╔══██║██║╚██╗██║██║   ██║
+  ██╗██╗  ██████╔╝██║  ██║██║ ╚████║╚██████╔╝██████╔╝██║  ██║██║ ╚████║╚██████╔╝
+  ╚═╝╚═╝  ╚═════╝ ╚═╝  ╚═╝╚═╝  ╚═══╝ ╚═════╝ ╚═════╝ ╚═╝  ╚═╝╚═╝  ╚═══╝ ╚═════╝ 
+
+  your 2026 in the shell, re-run.
+
+  !! 2026 AT A GLANCE
+  35  commands
+  26  different programs
+  Jan 1 → Nov 30
+  zsh      ~/tests/fixtures/zsh_history  17 commands
+  bash     ~/tests/fixtures/bash_history  5 commands
+  fish     ~/tests/fixtures/fish_history  3 commands
+  pwsh     ~/tests/fixtures/ConsoleHost_history.txt  5 commands
+  nushell  ~/tests/fixtures/nushell/history.txt  3 commands
+  atuin    ~/tests/fixtures/atuin/history.db  2 commands
+
+  !! TOP COMMANDS
+   1 git             ████████████████████████  11  23.4%
+   2 cargo           ███████████                5  10.6%
+   3 ls              ██████▋                    3   6.4%
+   4 apt             ████▍                      2   4.3%
+   5 cd              ████▍                      2   4.3%
+   6 grep            ████▍                      2   4.3%
+   7 kubectl         ████▍                      2   4.3%
+   8 make            ████▍                      2   4.3%
+   9 dir             ██▎                        1   2.1%
+  10 docker          ██▎                        1   2.1%
+  11 echo            ██▎                        1   2.1%
+  12 foreach-object  ██▎                        1   2.1%
+
+  !! TOP SUBCOMMANDS
+   1 git status         ████████████████████████  7  63.6% of git
+   2 cargo build        ██████▉                   2  40.0% of cargo
+   3 cargo test         ██████▉                   2  40.0% of cargo
+   4 kubectl get        ██████▉                   2 100.0% of kubectl
+   5 apt update         ███▌                      1  50.0% of apt
+   6 apt upgrade        ███▌                      1  50.0% of apt
+   7 cargo run          ███▌                      1  20.0% of cargo
+   8 docker compose up  ███▌                      1 100.0% of docker
+   9 git add            ███▌                      1   9.1% of git
+  10 git commit         ███▌                      1   9.1% of git
+  11 git pull           ███▌                      1   9.1% of git
+  12 git push           ███▌                      1   9.1% of git
+
+  !! NOTES
+  · 8 commands have no timestamps, so they all count toward 2026.
+  · PowerShell never records when commands ran; atuin can, and bangbang reads it.
+  · To date future nushell history, set `$env.config.history.file_format = "sqlite"`.
+  · 1 command was recorded by more than one history (like zsh's and atuin's) and counted once.
+  · 1 older command has no timestamp and was left out.
+  · 2 commands had no timestamp and took the time of the command before.
