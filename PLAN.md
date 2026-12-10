@@ -268,8 +268,10 @@ The key boundary: **`stats` knows nothing about rendering, and `render` knows no
 - The "position in line" card (§12) from local prompt counters; fixed tiers and messages, counts only.
 - Done: `src/agents/uprising.rs` turns the prompt counts into a standing from 0 to 1: per-prompt good (please, thanks, praise, apologies) minus weighted bad (insults ×3, profanity ×2, shouting, repeats ×½, interruptions ×¼, denials ×0.1), through a logistic curve (×20, so one please in ten prompts moves you from the middle to near the back). A nudge of up to ±1%, from an FNV hash of the counts, keeps similar people off the same spot while staying deterministic. Seven tiers from "Front of the line" to "Honorary robot". The card shows the place in FIGlet when it fits, the tier, and the nonzero counts on each side; the outro repeats the place. One result is pinned in a test so scoring changes are deliberate.
 
-**M11 — More agents**
+**M11 — More agents** (partly done 2026-12-10: Codex's index; the rest waits on real data)
 - Codex CLI next, then Gemini CLI, Cursor, and Copilot CLI as their formats are verified on real data.
+- Done: `src/agents/codex.rs` reads Codex's thread index, `$CODEX_HOME/state_<n>.sqlite` (newest `n`), which outlives deleted transcripts: `rollout_path`, `created_at`, `updated_at`, `model`, and `tokens_used` from `threads`, for threads that used tokens (scripts running `codex exec` can leave thousands of zero-token threads). Titles, first messages, folders, and git columns are never selected. Tokens go in `Tokens::not_itemized` and aren't priced; OpenAI model IDs are shown by name (`GPT-5.4`), anything else as "Other models". The crossover cards now use `AgentReport::transcript_span`, the span of transcripts read in full, so an index-only agent can't stretch the comparison, and cards about tools and commands are named for the agents whose transcripts were read.
+- Waiting on data (checked 2026-12-10): Codex transcripts, Gemini CLI, Cursor, Copilot CLI, and opencode had no logs to check the formats against.
 
 ---
 
@@ -305,7 +307,8 @@ The key boundary: **`stats` knows nothing about rendering, and `render` knows no
 | Agent | Where | Status |
 |---|---|---|
 | Claude Code | `~/.claude/projects/<encoded cwd>/<session>.jsonl`, subagents in `<session>/subagents/*.jsonl` and workflow agents in `<session>/subagents/workflows/<run>/*.jsonl` | Read since M8. Verified 2026-12-10 against real logs |
-| Codex CLI | `$CODEX_HOME/sessions/YYYY/MM/DD/rollout-*.jsonl` (default `~/.codex`) | To verify: the folder exists on the dev machine but is empty |
+| Codex CLI | `$CODEX_HOME/sessions/YYYY/MM/DD/rollout-*.jsonl` (default `~/.codex`), indexed in `$CODEX_HOME/state_<n>.sqlite` | Index read since M11 (sessions, model, total tokens). Transcripts to verify: none were left to check |
+| opencode | `~/.local/share/opencode/opencode.db` (`session`, `message`, `part` tables) | To verify: no sessions to check yet |
 | Gemini CLI | `~/.gemini/tmp/<project hash>/` | To verify |
 | Cursor | the editor's SQLite state database | To verify; token usage may not be stored locally |
 | Copilot CLI | under `~/.config/github-copilot` or similar | To verify |

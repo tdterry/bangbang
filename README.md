@@ -57,7 +57,9 @@ For Claude Code, bangbang reads the session transcripts (`~/.claude/projects`, i
 - **Your prompts:** how many you typed, and how often the agent told you "You're absolutely right" or apologized.
 - **The robot uprising:** your place in line, out of 8.1 billion, when the machines take over. Pleases, thank-yous, compliments, and apologies move you back (later is safer); insults, curses, all-caps prompts, repeated prompts, interruptions, and turned-down tool calls move you forward. It's per prompt, so heavy use isn't held against you, and the same counts always give the same place. The title and message come from a fixed list; the word lists are in [`assets/uprising.toml`](assets/uprising.toml).
 
-Only numbers and program names come out of a transcript: never a prompt, a reply, a file, a command line, or which words matched. Codex sessions are counted, not yet read.
+Only numbers and program names come out of a transcript: never a prompt, a reply, a file, a command line, or which words matched.
+
+For Codex, bangbang reads its session index (`~/.codex/state_*.sqlite`): sessions, models, and tokens. Those tokens are counted but not priced, because Codex records one total per session and input, cached input, and output cost different amounts. Codex's transcripts aren't read yet, so it adds nothing to the toolbox, command, or you-vs.-your-agent cards. Sessions that used no tokens aren't counted; scripts running `codex exec` can leave thousands of them.
 
 Claude Code deletes transcripts after 30 days unless told otherwise, so a year-end recap only sees the last month. To keep a whole year, add `"cleanupPeriodDays": 400` to `~/.claude/settings.json`.
 

@@ -136,7 +136,8 @@ fn main() -> Result<()> {
             },
         ))
     };
-    let window = agents.as_ref().and_then(|a| Some((a.first?, a.last?)));
+    // Compare over the span the agents' commands are known for.
+    let window = agents.as_ref().and_then(|a| a.transcript_span);
     let shell = if histories.is_empty() {
         None
     } else {

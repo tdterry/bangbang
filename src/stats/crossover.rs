@@ -11,7 +11,7 @@ const SHARED: usize = 6;
 
 #[derive(Debug, Clone, Serialize)]
 pub struct Crossover {
-    /// The span compared: from the agents' first activity of the year to their last.
+    /// The span compared: what the agents' transcripts cover.
     pub from: Timestamp,
     pub to: Timestamp,
     /// Commands you typed in the span.
@@ -42,7 +42,7 @@ pub struct Shared {
 /// Compares the two sides. `None` unless both have something in the span.
 pub fn build(shell: &ShellReport, agents: &AgentReport) -> Option<Crossover> {
     let window = shell.window.as_ref()?;
-    let (from, to) = (agents.first?, agents.last?);
+    let (from, to) = agents.transcript_span?;
     let you_runs: usize = window.programs.values().sum();
     let agent_runs: usize = agents.programs.values().sum();
     if window.commands == 0 || you_runs == 0 || agent_runs == 0 {

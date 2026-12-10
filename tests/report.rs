@@ -96,7 +96,7 @@ fn agent_report(top: usize) -> AgentReport {
 /// Your zsh history and your coding agent, compared.
 fn combined_report(top: usize) -> Report {
     let agents = agent_report(top);
-    let window = agents.first.zip(agents.last);
+    let window = agents.transcript_span;
     let history = sources::load(&fixture("zsh_history"), Shell::Zsh).unwrap();
     let shell = shell_report(vec![history], top, window);
     let crossover = stats::crossover::build(&shell, &agents);

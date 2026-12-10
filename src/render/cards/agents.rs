@@ -32,9 +32,19 @@ pub(super) fn agent_name(agents: &AgentReport) -> Option<&'static str> {
     }
 }
 
+/// The agent's name when one agent's transcripts were read in full: tool calls, commands,
+/// and what it said come from those, so the cards about them name it.
+pub(super) fn reader_name(agents: &AgentReport) -> Option<&'static str> {
+    match agents.transcripts_from.as_slice() {
+        [one] => Some(one.name()),
+        [first, rest @ ..] if rest.iter().all(|a| a == first) => Some(first.name()),
+        _ => None,
+    }
+}
+
 /// `Claude Code's` or `Your agents'`, for titles.
 pub(super) fn possessive(agents: &AgentReport) -> String {
-    match agent_name(agents) {
+    match reader_name(agents) {
         Some(name) => format!("{name}'s"),
         None => "Your agents'".into(),
     }
@@ -42,7 +52,7 @@ pub(super) fn possessive(agents: &AgentReport) -> String {
 
 /// `Claude Code` or `your agents`, mid-sentence.
 fn called(agents: &AgentReport) -> &'static str {
-    agent_name(agents).unwrap_or("your agents")
+    reader_name(agents).unwrap_or("your agents")
 }
 
 fn plural(n: usize, one: &str, many: &str) -> String {
@@ -112,27 +122,33 @@ fn peak(heatmap: &[[usize; 24]; 7]) -> Option<(usize, u8)> {
 /// Sessions, time together, prompts, the longest session, the favorite model, and what
 /// the agent kept saying.
 pub(super) fn intro(agents: &AgentReport, width: usize, ctx: &Ctx) -> Vec<Line<'static>> {
-    let mut lines = vec![
-        Line::from(vec![
-            Span::styled(
-                thousands(ctx.tween(agents.sessions)),
-                ctx.strong(ctx.theme.accent2),
-            ),
-            Span::styled(
-                if agents.sessions == 1 {
-                    " session"
-                } else {
-                    " sessions"
-                },
-                ctx.text(),
-            ),
+    let mut first = vec![
+        Span::styled(
+            thousands(ctx.tween(agents.sessions)),
+            ctx.strong(ctx.theme.accent2),
+        ),
+        Span::styled(
+            if agents.sessions == 1 {
+                " session"
+            } else {
+                " sessions"
+            },
+            ctx.text(),
+        ),
+    ];
+    // Time comes from transcripts; an index alone doesn't say.
+    if agents.active_hours > 0.0 {
+        first.extend([
             Span::styled(ctx.glyphs.separator.to_string(), ctx.dim()),
             Span::styled(
                 duration(ctx.tween((agents.active_hours * 60.0).round() as usize)),
                 ctx.strong(ctx.theme.accent),
             ),
             Span::styled(" together", ctx.text()),
-        ]),
+        ]);
+    }
+    let mut lines = vec![
+        Line::from(first),
         Line::from(vec![
             Span::styled(
                 thousands(ctx.tween(agents.prompts.prompts)),
@@ -219,18 +235,23 @@ pub(super) fn intro(agents: &AgentReport, width: usize, ctx: &Ctx) -> Vec<Line<'
     lines.extend(rows(facts, ctx));
 
     let said = agents.said;
-    if agents.sessions > 0 {
+    if !agents.transcripts_from.is_empty() {
         lines.push(Line::default());
+        let who = if agent_name(agents).is_some() {
+            "It"
+        } else {
+            called_capitalized(agents)
+        };
         let right = match said.absolutely_right {
-            0 => "It never once told you \u{201c}You're absolutely right.\u{201d}".to_string(),
+            0 => format!("{who} never once told you \u{201c}You're absolutely right.\u{201d}"),
             n => format!(
-                "It told you \u{201c}You're absolutely right\u{201d} {}.",
+                "{who} told you \u{201c}You're absolutely right\u{201d} {}.",
                 times(n)
             ),
         };
         let sorry = match said.apologies {
-            0 => "It never apologized.".to_string(),
-            n => format!("It apologized {}.", times(n)),
+            0 => format!("{who} never apologized."),
+            n => format!("{who} apologized {}.", times(n)),
         };
         lines.push(Line::styled(ctx.glyphs.clean(&right), ctx.dim()));
         lines.push(Line::styled(sorry, ctx.dim()));
@@ -256,12 +277,16 @@ pub(super) fn tokens(agents: &AgentReport, width: usize, ctx: &Ctx) -> Vec<Line<
     ])];
     lines.push(Line::default());
 
-    let kinds = [
+    let mut kinds = vec![
         ("Cache reads", t.cache_read),
         ("Cache writes", t.cache_write_5m + t.cache_write_1h),
         ("Output", t.output),
         ("Input", t.input),
     ];
+    if t.not_itemized > 0 {
+        kinds.push(("Not itemized", t.not_itemized));
+    }
+    let last = (kinds.len() - 1).max(1) as f32;
     let max = kinds.iter().map(|(_, n)| *n).max().unwrap_or(0).max(1);
     let label_width = 14;
     let bar_width = width.saturating_sub(label_width + 8).clamp(4, BAR_WIDTH);
@@ -271,7 +296,7 @@ pub(super) fn tokens(agents: &AgentReport, width: usize, ctx: &Ctx) -> Vec<Line<
             Span::styled(format!("{label:<label_width$}"), ctx.text()),
             Span::styled(
                 format!("{:<bar_width$}  ", bar(fraction, bar_width, ctx.glyphs)),
-                Style::new().fg(along(&ctx.theme.ranks, i as f32 / 3.0)),
+                Style::new().fg(along(&ctx.theme.ranks, i as f32 / last)),
             ),
             Span::styled(compact(n), ctx.bold()),
         ]));
@@ -315,7 +340,15 @@ pub(super) fn tokens(agents: &AgentReport, width: usize, ctx: &Ctx) -> Vec<Line<
                     spans.push(Span::styled(shown, ctx.bold()));
                 }
                 None => spans.push(Span::styled(
-                    format!("{} tokens, no listed price", compact(model.tokens.total())),
+                    format!(
+                        "{} tokens, {}",
+                        compact(model.tokens.total()),
+                        if model.tokens.not_itemized > 0 {
+                            "not priced"
+                        } else {
+                            "no listed price"
+                        }
+                    ),
                     ctx.dim(),
                 )),
             }
@@ -323,9 +356,16 @@ pub(super) fn tokens(agents: &AgentReport, width: usize, ctx: &Ctx) -> Vec<Line<
         }
     }
 
-    if agents.sessions > 0 && agents.cost.usd > 0.0 {
+    // Averages over the sessions whose tokens were priced: an index's totals aren't.
+    let priced_sessions: usize = agents
+        .sources
+        .iter()
+        .filter(|s| agents.transcripts_from.contains(&s.agent))
+        .map(|s| s.sessions)
+        .sum();
+    if priced_sessions > 0 && agents.cost.usd > 0.0 {
         lines.push(Line::default());
-        let per_session = agents.cost.usd / agents.sessions as f64;
+        let per_session = agents.cost.usd / priced_sessions as f64;
         let mut text = format!("About {} a session", dollars(per_session));
         if agents.prompts.prompts > 0 {
             text.push_str(&format!(
@@ -369,7 +409,7 @@ pub(super) fn toolbox(agents: &AgentReport, width: usize, ctx: &Ctx) -> Vec<Line
 }
 
 fn called_capitalized(agents: &AgentReport) -> &'static str {
-    agent_name(agents).unwrap_or("Your agents")
+    reader_name(agents).unwrap_or("Your agents")
 }
 
 /// The programs in the shell commands the agent ran, then its favorite subcommands.
@@ -510,7 +550,7 @@ pub(super) fn you_vs_agent(
 }
 
 fn agent_label(agents: &AgentReport) -> String {
-    agent_name(agents).unwrap_or("agents").to_string()
+    reader_name(agents).unwrap_or("agents").to_string()
 }
 
 fn capitalize(s: &str) -> String {

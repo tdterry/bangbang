@@ -214,6 +214,7 @@ mod tests {
                 path: PathBuf::from("a.jsonl"),
                 modified: at("2026-03-01T00:00:00Z"),
             }],
+            index: None,
         };
         let f = Found::agent(&log, Some(Path::new("/home/me")), &TimeZone::UTC);
         assert_eq!(f.name, "Claude Code");

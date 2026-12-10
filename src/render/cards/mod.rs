@@ -182,7 +182,7 @@ impl Card {
             Card::Tokens => "Tokens & cost".into(),
             Card::Toolbox => format!("{} toolbox", possessive(report)),
             Card::AgentCommands => format!("{} top commands", possessive(report)),
-            Card::YouVsAgent => match report.agents.as_ref().and_then(agents::agent_name) {
+            Card::YouVsAgent => match report.agents.as_ref().and_then(agents::reader_name) {
                 Some(name) => format!("You vs. {name}"),
                 None => "You vs. your agents".into(),
             },

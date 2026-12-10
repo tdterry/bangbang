@@ -585,7 +585,8 @@ expression: "serde_json::to_string_pretty(&report).unwrap()"
       "output": 4850,
       "cache_write_5m": 123000,
       "cache_write_1h": 0,
-      "cache_read": 1990000
+      "cache_read": 1990000,
+      "not_itemized": 0
     },
     "models": [
       {
@@ -596,7 +597,8 @@ expression: "serde_json::to_string_pretty(&report).unwrap()"
           "output": 2700,
           "cache_write_5m": 65000,
           "cache_write_1h": 0,
-          "cache_read": 1250000
+          "cache_read": 1250000,
+          "not_itemized": 0
         },
         "usd": 1.01
       },
@@ -608,7 +610,8 @@ expression: "serde_json::to_string_pretty(&report).unwrap()"
           "output": 1600,
           "cache_write_5m": 53000,
           "cache_write_1h": 0,
-          "cache_read": 710000
+          "cache_read": 710000,
+          "not_itemized": 0
         },
         "usd": 0.44
       },
@@ -620,7 +623,8 @@ expression: "serde_json::to_string_pretty(&report).unwrap()"
           "output": 150,
           "cache_write_5m": 4000,
           "cache_write_1h": 0,
-          "cache_read": 30000
+          "cache_read": 30000,
+          "not_itemized": 0
         },
         "usd": 0.0
       },
@@ -632,7 +636,8 @@ expression: "serde_json::to_string_pretty(&report).unwrap()"
           "output": 400,
           "cache_write_5m": 1000,
           "cache_write_1h": 0,
-          "cache_read": 0
+          "cache_read": 0,
+          "not_itemized": 0
         },
         "usd": null
       }

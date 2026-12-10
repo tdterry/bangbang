@@ -386,6 +386,12 @@ fn agent_notes(agents: &AgentReport, year: i16, tz: &TimeZone) -> Vec<String> {
             )
         ));
     }
+    if agents.tokens.not_itemized > 0 {
+        notes.push(format!(
+            "{} tokens from Codex are counted, not priced: Codex records one total a session, and input, cached input, and output are priced differently.",
+            compact(agents.tokens.not_itemized)
+        ));
+    }
     if agents.cost.standard_speed_responses > 0 {
         notes.push(format!(
             "{} priced at the standard rate, for lack of a listed fast-mode price.",

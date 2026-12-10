@@ -6,6 +6,7 @@
 //! of known models.
 
 pub mod claude;
+pub mod codex;
 pub mod pricing;
 pub mod prompts;
 pub mod uprising;
@@ -57,6 +58,9 @@ pub struct AgentLog {
     /// The folder holding the agent's sessions.
     pub root: PathBuf,
     pub sessions: Vec<SessionFile>,
+    /// A database indexing the sessions, read instead of them where there is one: Codex's
+    /// `state_<n>.sqlite`.
+    pub index: Option<PathBuf>,
 }
 
 /// One session's log file.
@@ -99,17 +103,34 @@ pub fn discover(locations: &Locations, var: impl Fn(&str) -> Option<OsString>) -
             agent: Agent::ClaudeCode,
             root,
             sessions,
+            index: None,
         });
     }
 
-    // Codex: `<home>/sessions/YYYY/MM/DD/rollout-*.jsonl`.
-    if let Some(root) = dir("CODEX_HOME", ".codex").map(|d| d.join("sessions")) {
+    // Codex: `<home>/sessions/YYYY/MM/DD/rollout-*.jsonl`, indexed in `<home>/state_<n>.sqlite`.
+    // The index outlives deleted transcripts, so its sessions are listed too.
+    if let Some(home) = dir("CODEX_HOME", ".codex") {
+        let root = home.join("sessions");
         let mut sessions = Vec::new();
         collect_jsonl(&root, 4, &mut sessions);
+        let index = codex::find_index(&home);
+        let indexed = index
+            .as_deref()
+            .and_then(codex::threads)
+            .unwrap_or_default();
+        for thread in indexed {
+            if !sessions.iter().any(|s| s.path == thread.rollout) {
+                sessions.push(SessionFile {
+                    path: thread.rollout,
+                    modified: Some(thread.updated),
+                });
+            }
+        }
         logs.push(AgentLog {
             agent: Agent::Codex,
             root,
             sessions,
+            index,
         });
     }
 
@@ -221,11 +242,18 @@ pub struct Tokens {
     pub cache_write_5m: u64,
     pub cache_write_1h: u64,
     pub cache_read: u64,
+    /// Tokens whose kind the log doesn't record: Codex's index keeps one total a session.
+    pub not_itemized: u64,
 }
 
 impl Tokens {
     pub fn total(&self) -> u64 {
-        self.input + self.output + self.cache_write_5m + self.cache_write_1h + self.cache_read
+        self.input
+            + self.output
+            + self.cache_write_5m
+            + self.cache_write_1h
+            + self.cache_read
+            + self.not_itemized
     }
 
     fn add(&mut self, u: &Usage) {
@@ -248,6 +276,13 @@ pub struct AgentReport {
     /// The first and last agent activity in the year.
     pub first: Option<Timestamp>,
     pub last: Option<Timestamp>,
+    /// The span covered by transcripts that were read in full: tool calls, shell commands,
+    /// and the heatmap come from these. The crossover cards compare you over this span.
+    #[serde(skip)]
+    pub transcript_span: Option<(Timestamp, Timestamp)>,
+    /// The agents whose transcripts were read in full.
+    #[serde(skip)]
+    pub transcripts_from: Vec<Agent>,
     /// Hours in sessions, not counting pauses of more than 15 minutes.
     pub active_hours: f64,
     pub longest_session: Option<LongestSession>,
@@ -356,6 +391,8 @@ pub fn build(logs: &[&AgentLog], opts: &Options) -> AgentReport {
         subagents: 0,
         first: None,
         last: None,
+        transcript_span: None,
+        transcripts_from: Vec::new(),
         active_hours: 0.0,
         longest_session: None,
         heatmap: [[0; 24]; 7],
@@ -381,6 +418,7 @@ pub fn build(logs: &[&AgentLog], opts: &Options) -> AgentReport {
         retention: None,
     };
     let mut usage = Vec::new();
+    let mut codex_tokens: Vec<(String, u64)> = Vec::new();
     let mut tools: HashMap<&'static str, usize> = HashMap::new();
     let hours = |d: jiff::SignedDuration| d.as_secs_f64() / 3600.0;
     for log in logs {
@@ -390,6 +428,13 @@ pub fn build(logs: &[&AgentLog], opts: &Options) -> AgentReport {
                 report.subagents += stats.subagents;
                 report.first = report.first.into_iter().chain(stats.first).min();
                 report.last = report.last.into_iter().chain(stats.last).max();
+                if let (Some(first), Some(last)) = (stats.first, stats.last) {
+                    report.transcript_span = Some(match report.transcript_span {
+                        Some((f, l)) => (f.min(first), l.max(last)),
+                        None => (first, last),
+                    });
+                    report.transcripts_from.push(Agent::ClaudeCode);
+                }
                 report.prompts.add(&stats.prompts);
                 report.said.add(&stats.said);
                 report.active_hours += hours(stats.active);
@@ -420,7 +465,17 @@ pub fn build(logs: &[&AgentLog], opts: &Options) -> AgentReport {
                 stats.sessions
             }
             (Agent::ClaudeCode, None) => 0,
-            // Not read yet: count sessions by when their logs were last written.
+            // The index has each session's model and tokens.
+            (Agent::Codex, Some((start, end)))
+                if let Some(threads) = log.index.as_deref().and_then(codex::threads) =>
+            {
+                let stats = codex::read(&threads, start, end);
+                report.first = report.first.into_iter().chain(stats.first).min();
+                report.last = report.last.into_iter().chain(stats.last).max();
+                codex_tokens.extend(stats.models);
+                stats.sessions
+            }
+            // Transcripts aren't read yet: count sessions by when they were last written.
             (Agent::Codex, _) => log
                 .sessions
                 .iter()
@@ -499,6 +554,25 @@ pub fn build(logs: &[&AgentLog], opts: &Options) -> AgentReport {
             }
             None => report.cost.unpriced_responses += 1,
         }
+    }
+    // Codex keeps one total a session, and price depends on the kind of token, so these are
+    // counted and not priced.
+    for (id, tokens) in codex_tokens {
+        report.tokens.not_itemized += tokens;
+        let name = codex::model_name(&id).unwrap_or_else(|| "Other models".into());
+        let i = match models.iter().position(|m| m.name == name) {
+            Some(i) => i,
+            None => {
+                models.push(ModelUsage {
+                    name,
+                    responses: 0,
+                    tokens: Tokens::default(),
+                    usd: None,
+                });
+                models.len() - 1
+            }
+        };
+        models[i].tokens.not_itemized += tokens;
     }
     for model in &mut models {
         model.usd = model.usd.map(cents);
@@ -637,6 +711,7 @@ mod tests {
                     modified,
                 })
                 .collect(),
+            index: None,
         };
         let pricing = Pricing::embedded();
         let report = build(&[&log], &options(&pricing, "2026-12-10T00:00:00Z"));
@@ -647,6 +722,50 @@ mod tests {
             "~/.codex/sessions"
         );
         assert_eq!(report.tokens.total(), 0);
+    }
+
+    #[test]
+    fn reads_codex_sessions_from_its_index() {
+        let (home, claude) = claude_home(
+            &[line(
+                "a",
+                "2026-11-20T10:00:00Z",
+                "claude-opus-5-5",
+                1_000_000,
+                0,
+            )],
+            None,
+        );
+        // Codex's transcripts are gone, but its index remembers the sessions.
+        let codex_home = home.path().join(".codex");
+        fs::create_dir_all(codex_home.join("sessions")).unwrap();
+        codex::sample_index(&codex_home);
+        let locations = Locations {
+            home: Some(home.path().to_path_buf()),
+            ..Default::default()
+        };
+        let logs = discover(&locations, |_| None);
+        let codex = logs.iter().find(|l| l.agent == Agent::Codex).unwrap();
+        assert_eq!(codex.sessions.len(), 3, "sessions that used tokens");
+        assert!(codex.index.is_some());
+
+        let pricing = Pricing::embedded();
+        let report = build(
+            &[&claude, codex],
+            &options(&pricing, "2026-12-10T00:00:00Z"),
+        );
+        assert_eq!(report.sessions, 3);
+        assert_eq!(report.tokens.not_itemized, 349_742);
+        assert_eq!(report.tokens.total(), 1_349_742);
+        let gpt = report.models.iter().find(|m| m.name == "GPT-5.4").unwrap();
+        assert_eq!((gpt.tokens.total(), gpt.usd), (349_742, None));
+        // Codex widens the year's activity, but not the span its commands are known for.
+        assert_eq!(report.first.unwrap().to_string(), "2026-03-27T14:24:02Z");
+        let (from, _) = report.transcript_span.unwrap();
+        assert_eq!(from.to_string(), "2026-11-20T10:00:00Z");
+        assert_eq!(report.transcripts_from, [Agent::ClaudeCode]);
+        let json = serde_json::to_string(&report).unwrap();
+        assert!(!json.contains("ecret") && !json.contains("rollout"));
     }
 
     fn line(id: &str, at: &str, model: &str, input: u64, output: u64) -> String {
