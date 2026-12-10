@@ -17,3 +17,7 @@ install-path = "CARGO_HOME"
 hosting = "github"
 # Whether to install an updater program
 install-updater = false
+
+# Build Windows ARM on Windows: the default Linux cross-build can't run WiX to make its MSI.
+[dist.github-custom-runners]
+aarch64-pc-windows-msvc = "windows-2022"
