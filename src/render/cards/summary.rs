@@ -6,23 +6,77 @@ use ratatui::text::{Line, Span};
 use super::{Ctx, truncate, wrap};
 use crate::render::banner::{self, gradient};
 use crate::render::thousands;
-use crate::stats::Report;
+use crate::stats::{Report, ShellReport};
 
 pub(super) fn intro(report: &Report, width: usize, ctx: &Ctx) -> Vec<Line<'static>> {
     let mut lines = banner::lines(report.year, width, ctx);
     lines.push(Line::default());
-    if report.totals.commands == 0 {
-        lines.push(Line::styled(
-            format!(
-                "No commands found for {}. Try another year with --year.",
-                report.year
-            ),
-            ctx.text(),
-        ));
-        return lines;
+    // One row per source: name, where it lives, how much it held.
+    let mut rows: Vec<(String, String, String)> = Vec::new();
+
+    if let Some(shell) = &report.shell {
+        if shell.totals.commands == 0 {
+            lines.push(Line::styled(
+                format!(
+                    "No shell commands found for {}. Try another year with --year.",
+                    report.year
+                ),
+                ctx.text(),
+            ));
+        } else {
+            lines.extend(shell_totals(shell, ctx));
+        }
+        rows.extend(shell.sources.iter().filter(|s| s.commands > 0).map(|s| {
+            (
+                s.shell.name().to_string(),
+                s.path.clone(),
+                format!("{} commands", thousands(s.commands)),
+            )
+        }));
     }
 
-    lines.push(Line::from(vec![
+    if let Some(agents) = &report.agents {
+        let sessions: usize = agents.sources.iter().map(|s| s.sessions).sum();
+        if report.shell.is_some() {
+            lines.push(Line::default());
+        }
+        lines.push(Line::from(vec![
+            Span::styled(
+                thousands(ctx.tween(sessions)),
+                ctx.strong(ctx.theme.accent2),
+            ),
+            Span::styled(
+                format!(
+                    " coding-agent session{}",
+                    if sessions == 1 { "" } else { "s" }
+                ),
+                ctx.text(),
+            ),
+        ]));
+        rows.extend(agents.sources.iter().map(|s| {
+            (
+                s.agent.name().to_string(),
+                s.path.clone(),
+                format!(
+                    "{} session{}",
+                    thousands(s.sessions),
+                    if s.sessions == 1 { "" } else { "s" }
+                ),
+            )
+        }));
+    }
+
+    let name_width = rows.iter().map(|r| r.0.len()).max().unwrap_or(0);
+    for (name, path, amount) in rows {
+        let text = format!("{name:<name_width$}  {path}  {amount}");
+        lines.push(Line::styled(truncate(&text, width, ctx.glyphs), ctx.dim()));
+    }
+    lines
+}
+
+/// Commands, programs, and the span of dates they cover.
+fn shell_totals(report: &ShellReport, ctx: &Ctx) -> Vec<Line<'static>> {
+    let mut lines = vec![Line::from(vec![
         Span::styled(
             thousands(ctx.tween(report.totals.commands)),
             ctx.strong(ctx.theme.accent),
@@ -34,7 +88,7 @@ pub(super) fn intro(report: &Report, width: usize, ctx: &Ctx) -> Vec<Line<'stati
             ctx.strong(ctx.theme.cool),
         ),
         Span::styled(" different programs", ctx.text()),
-    ]));
+    ])];
     if let (Some(first), Some(last)) = (report.first_command, report.last_command) {
         let day = |t: jiff::Timestamp| {
             t.to_zoned_datetime(ctx.tz.clone())
@@ -46,21 +100,10 @@ pub(super) fn intro(report: &Report, width: usize, ctx: &Ctx) -> Vec<Line<'stati
             ctx.dim(),
         ));
     }
-    let used: Vec<_> = report.sources.iter().filter(|s| s.commands > 0).collect();
-    let shell_width = used.iter().map(|s| s.shell.name().len()).max().unwrap_or(0);
-    for source in used {
-        let text = format!(
-            "{:<shell_width$}  {}  {} commands",
-            source.shell.name(),
-            source.path,
-            thousands(source.commands)
-        );
-        lines.push(Line::styled(truncate(&text, width, ctx.glyphs), ctx.dim()));
-    }
     lines
 }
 
-pub(super) fn personality(report: &Report, width: usize, ctx: &Ctx) -> Vec<Line<'static>> {
+pub(super) fn personality(report: &ShellReport, width: usize, ctx: &Ctx) -> Vec<Line<'static>> {
     let Some(p) = &report.personality else {
         return Vec::new();
     };
@@ -107,7 +150,7 @@ pub(super) fn personality(report: &Report, width: usize, ctx: &Ctx) -> Vec<Line<
     lines
 }
 
-pub(super) fn outro(report: &Report, width: usize, ctx: &Ctx) -> Vec<Line<'static>> {
+pub(super) fn outro(report: &ShellReport, width: usize, ctx: &Ctx) -> Vec<Line<'static>> {
     let mut rows: Vec<(&str, String)> = vec![(
         "Commands",
         format!(
@@ -129,7 +172,7 @@ pub(super) fn outro(report: &Report, width: usize, ctx: &Ctx) -> Vec<Line<'stati
         rows.push(("Rhythm", time.rhythm.title.to_string()));
         rows.push((
             "Peak month",
-            jiff::civil::date(report.year, time.peak_month as i8, 1)
+            jiff::civil::date(ctx.year, time.peak_month as i8, 1)
                 .strftime("%B")
                 .to_string(),
         ));
@@ -149,7 +192,7 @@ pub(super) fn outro(report: &Report, width: usize, ctx: &Ctx) -> Vec<Line<'stati
 
     let mut lines = vec![
         Line::from(gradient(
-            &format!("That was your {} in the shell.", report.year),
+            &format!("That was your {} in the shell.", ctx.year),
             &ctx.theme.title,
             true,
         )),
@@ -200,7 +243,7 @@ fn count(n: usize, one: &str, many: &str) -> String {
 }
 
 /// Explanations of anything that was left out or estimated.
-pub fn notes(report: &Report) -> Vec<String> {
+pub fn notes(report: &ShellReport, year: i16) -> Vec<String> {
     let q = &report.data_quality;
     let mut notes = Vec::new();
     if q.undated_included > 0 {
@@ -218,7 +261,7 @@ pub fn notes(report: &Report) -> Vec<String> {
             } else {
                 "they all count"
             },
-            report.year
+            year
         ));
         notes.extend(
             TIMESTAMP_TIPS
@@ -242,9 +285,9 @@ pub fn notes(report: &Report) -> Vec<String> {
     notes
 }
 
-pub(super) fn notes_card(report: &Report, width: usize, ctx: &Ctx) -> Vec<Line<'static>> {
+pub(super) fn notes_card(report: &ShellReport, width: usize, ctx: &Ctx) -> Vec<Line<'static>> {
     let bullet = if ctx.glyphs.ascii { "- " } else { "· " };
-    notes(report)
+    notes(report, ctx.year)
         .iter()
         .flat_map(|note| {
             wrap(note, width.saturating_sub(2))

@@ -9,7 +9,7 @@ use serde::{Deserialize, Serialize};
 
 use super::{Ranked, rank};
 
-#[derive(Debug, Serialize)]
+#[derive(Debug, Clone, Serialize)]
 pub struct Personality {
     pub title: String,
     pub blurb: String,

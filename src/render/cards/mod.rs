@@ -13,7 +13,7 @@ use ratatui::widgets::{Block, Padding, Paragraph, Widget};
 use unicode_width::UnicodeWidthStr;
 
 use super::theme::{Glyphs, Theme, color};
-use crate::stats::Report;
+use crate::stats::{Report, ShellReport};
 
 mod extras;
 mod rankings;
@@ -27,6 +27,8 @@ pub struct Ctx<'a> {
     pub theme: &'a Theme,
     pub glyphs: &'a Glyphs,
     pub tz: &'a TimeZone,
+    /// The year being recapped.
+    pub year: i16,
     /// How far the card's entrance animation has run, 0.0–1.0.
     pub progress: f32,
 }
@@ -82,6 +84,13 @@ pub enum Card {
 /// The cards this report has something to say on, in the order they're shown.
 pub fn deck(report: &Report) -> Vec<Card> {
     let mut deck = vec![Card::Intro];
+    if let Some(shell) = &report.shell {
+        shell_deck(shell, report.year, &mut deck);
+    }
+    deck
+}
+
+fn shell_deck(report: &ShellReport, year: i16, deck: &mut Vec<Card>) {
     if report.totals.commands > 0 {
         if !report.top_programs.is_empty() {
             deck.extend([Card::NumberOne, Card::TopCommands]);
@@ -92,11 +101,9 @@ pub fn deck(report: &Report) -> Vec<Card> {
         if report.time.is_some() {
             deck.extend([Card::WhenYouType, Card::YourYear, Card::BigDays]);
         }
-        if extras::has_habits(report) {
-            deck.push(Card::Habits);
-        }
         for (card, has) in [
-            (Card::Pipes, extras::has_pipes as fn(&Report) -> bool),
+            (Card::Habits, extras::has_habits as fn(&ShellReport) -> bool),
+            (Card::Pipes, extras::has_pipes),
             (Card::Oops, extras::has_oops),
             (Card::NewThisYear, extras::has_new_this_year),
         ] {
@@ -109,10 +116,9 @@ pub fn deck(report: &Report) -> Vec<Card> {
         }
         deck.push(Card::Outro);
     }
-    if !notes(report).is_empty() {
+    if !notes(report, year).is_empty() {
         deck.push(Card::Notes);
     }
-    deck
 }
 
 impl Card {
@@ -137,21 +143,29 @@ impl Card {
 
     /// The card's content, fitted to `width` columns: anything wider wraps at spaces.
     pub fn lines(self, report: &Report, width: usize, ctx: &Ctx) -> Vec<Line<'static>> {
+        type ShellCard = fn(&ShellReport, usize, &Ctx) -> Vec<Line<'static>>;
+        let shell = |card: ShellCard| {
+            report
+                .shell
+                .as_ref()
+                .map(|s| card(s, width, ctx))
+                .unwrap_or_default()
+        };
         let lines = match self {
             Card::Intro => summary::intro(report, width, ctx),
-            Card::NumberOne => rankings::number_one(report, width, ctx),
-            Card::TopCommands => rankings::top_commands(report, width, ctx),
-            Card::TopSubcommands => rankings::top_subcommands(report, width, ctx),
-            Card::WhenYouType => time::when_you_type(report, width, ctx),
-            Card::YourYear => time::your_year(report, width, ctx),
-            Card::BigDays => time::big_days(report, width, ctx),
-            Card::Habits => extras::habits(report, width, ctx),
-            Card::Pipes => extras::pipes(report, width, ctx),
-            Card::Oops => extras::oops(report, width, ctx),
-            Card::NewThisYear => extras::new_this_year(report, width, ctx),
-            Card::Personality => summary::personality(report, width, ctx),
-            Card::Outro => summary::outro(report, width, ctx),
-            Card::Notes => summary::notes_card(report, width, ctx),
+            Card::NumberOne => shell(rankings::number_one),
+            Card::TopCommands => shell(rankings::top_commands),
+            Card::TopSubcommands => shell(rankings::top_subcommands),
+            Card::WhenYouType => shell(time::when_you_type),
+            Card::YourYear => shell(time::your_year),
+            Card::BigDays => shell(time::big_days),
+            Card::Habits => shell(extras::habits),
+            Card::Pipes => shell(extras::pipes),
+            Card::Oops => shell(extras::oops),
+            Card::NewThisYear => shell(extras::new_this_year),
+            Card::Personality => shell(summary::personality),
+            Card::Outro => shell(summary::outro),
+            Card::Notes => shell(summary::notes_card),
         };
         lines
             .into_iter()
@@ -220,19 +234,24 @@ pub fn height(card: Card, report: &Report, width: u16, ctx: &Ctx) -> u16 {
 /// Draws `card` with its frame and title into `area`.
 pub fn draw(card: Card, report: &Report, area: Rect, buf: &mut Buffer, ctx: &Ctx) {
     let lines = card.lines(report, inner_width(card, area.width), ctx);
+    let block = frame(&card.title(report), pad_x(card), ctx);
+    Paragraph::new(lines).block(block).render(area, buf);
+}
+
+/// The bordered box every card sits in, titled `!! TITLE`.
+pub(crate) fn frame(title: &str, pad_x: u16, ctx: &Ctx) -> Block<'static> {
     let title = Line::from(vec![
         Span::raw(" "),
         Span::styled("!!", ctx.strong(ctx.theme.accent)),
         Span::raw(" "),
-        Span::styled(card.title(report).to_uppercase(), ctx.bold()),
+        Span::styled(title.to_uppercase(), ctx.bold()),
         Span::raw(" "),
     ]);
-    let block = Block::bordered()
+    Block::bordered()
         .border_set(ctx.glyphs.border)
         .border_style(Style::new().fg(color(ctx.theme.border)))
         .title(title)
-        .padding(Padding::new(pad_x(card), pad_x(card), PAD_Y, PAD_Y));
-    Paragraph::new(lines).block(block).render(area, buf);
+        .padding(Padding::new(pad_x, pad_x, PAD_Y, PAD_Y))
 }
 
 /// Cuts `s` to `width` characters, ending in an ellipsis when cut.
@@ -363,6 +382,7 @@ mod tests {
             TimeZone::UTC,
         );
         let ctx = |progress| Ctx {
+            year: 2026,
             theme: &theme,
             glyphs: &glyphs,
             tz: &tz,

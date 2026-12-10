@@ -33,12 +33,27 @@ cargo run --release -- --json        # raw stats
 
 In the slideshow: `→` / `space` / `enter` next, `←` back, `Home` / `End` first and last, `q` / `Esc` quit. `a` starts autoplay, which stops when you move by hand.
 
+### Choosing what to recap
+
+The first time you run it in a terminal, bangbang shows what it found (shell histories, and coding-agent logs such as Claude Code's) and asks what to include. Your answers are saved in `~/.config/bangbang/config.toml` (`%APPDATA%\bangbang\config.toml` on Windows), and later runs only ask about sources they haven't seen before.
+
+```sh
+bangbang setup           # choose again
+bangbang --only shell    # just your shell history this time
+bangbang --only agents   # just your coding agents
+```
+
+When output isn't a terminal (piped, `--json`), bangbang never asks: it uses your saved answers, and until you've answered, it reads shell history only. Agent logs are never read without a yes. Set `BANGBANG_CONFIG` to keep the answers somewhere else.
+
+Agent recaps are in progress: for now the recap counts your sessions, and token, cost, and tool stats are next (see [PLAN.md](PLAN.md)).
+
 ## Options
 
 | Flag | What it does |
 |---|---|
 | `--year YYYY` | Year to recap (default: this year) |
-| `--file PATH` | Read this history file instead of finding them (repeatable) |
+| `--only shell\|agents` | Recap only your shell history, or only your coding agents |
+| `--file PATH` | Read this history file instead of finding them (repeatable); skips your saved choices |
 | `--format NAME` | Format of `--file` files when it can't be guessed: `zsh`, `bash`, `fish`, `pwsh`, `atuin`, `nushell` |
 | `--aliases PATH` | Read aliases from `alias` output; `alias \| bangbang --aliases -` picks up plugin aliases (oh-my-zsh etc.) |
 | `--no-aliases` | Count aliases as typed |

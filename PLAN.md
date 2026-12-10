@@ -242,19 +242,21 @@ The key boundary: **`stats` knows nothing about rendering, and `render` knows no
 - `dist`: darwin/linux/windows × x86_64/aarch64, Homebrew tap, shell + PowerShell installers, MSI. Publish to crates.io for `cargo install`.
 - README with an asciinema/VHS recording (VHS or `asciinema` + `agg` can script the demo GIF).
 
-**M7 — Choose sources** (see §12)
+**M7 — Choose sources** (see §12) ✅ done 2026-12-10
 - Scan for every shell history and agent log; summarize each (entries or sessions, date range).
 - First interactive run: a ratatui checklist of found sources; save choices to `~/.config/bangbang/config.toml` (`%APPDATA%\bangbang\` on Windows). Later runs reuse them and ask only about newly found sources.
 - `bangbang setup` re-runs the checklist; `--only shell|agents` filters for one run; `--file` keeps working.
 - Never prompt when not interactive (piped, `--json`): use saved choices, else shell history only.
 - Split `Report` into `shell` and `agents` sections (JSON schema change).
+- Done: `src/agents/` finds Claude Code (`$CLAUDE_CONFIG_DIR` or `~/.claude`, top-level session files only; subagent files belong to their session) and Codex (`$CODEX_HOME` or `~/.codex`) logs and counts sessions by file time. `src/scan.rs` describes each source and resolves choices: saved answer, else shell yes / agents no, then `--only`. `src/config.rs` keeps answers keyed by `kind:canonical-path` (`$BANGBANG_CONFIG` overrides the location; on macOS it's `~/.config`, not Application Support). `render/checklist.rs` is a key/draw state machine like the slideshow. The year moved into the card context so the JSON doesn't repeat it. `tests/sources.rs` runs the binary against a fake home.
 
 **M8 — Claude Code logs, tokens, and cost**
+- Claude Code deletes transcripts after `cleanupPeriodDays` (30 by default), so a default setup only covers the last few weeks. Say so on the agent cards and in Notes, with the setting to change (`"cleanupPeriodDays"` in `~/.claude/settings.json`) so next year's recap is complete.
 - Streaming JSONL parser for sessions and subagent transcripts; lenient about unknown line types.
 - Usage deduplicated by API message/request ID and line `uuid`; tokens by kind and model.
 - `assets/pricing.toml` from public list prices, with `as_of` date and source URLs; dollar cost per model; unknown models counted in tokens, not dollars.
 - Prompt scoring into counters at parse time (feeds M10); typed prompts only.
-- Performance check against the real ~380 MB of logs on the dev machine.
+- Performance check against real logs, hundreds of MB.
 
 **M9 — Agent cards**
 - Agent intro, tokens & cost, the agent's toolbox, the agent's top commands, crossover cards (you vs. your agent), and the pair-programming heatmap.

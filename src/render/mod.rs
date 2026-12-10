@@ -8,6 +8,7 @@
 pub mod ansi;
 pub mod banner;
 pub mod cards;
+pub mod checklist;
 pub mod live;
 pub mod text;
 pub mod theme;

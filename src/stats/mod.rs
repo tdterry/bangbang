@@ -11,6 +11,7 @@ use jiff::civil::DateTime;
 use jiff::tz::TimeZone;
 use serde::Serialize;
 
+use crate::agents::AgentReport;
 use crate::aliases::Aliases;
 use crate::cmdparse::{self, SimpleCommand};
 use crate::sources::{History, Shell, display_path};
@@ -36,9 +37,18 @@ pub struct Options {
     pub command_exists: Option<fn(&str) -> bool>,
 }
 
-#[derive(Debug, Serialize)]
+/// The whole recap: your shell history and your coding agents. Either side can be left out,
+/// by choice (`--only`, `bangbang setup`) or because nothing was found.
+#[derive(Debug, Clone, Serialize)]
 pub struct Report {
     pub year: i16,
+    pub shell: Option<ShellReport>,
+    pub agents: Option<AgentReport>,
+}
+
+/// What your shell history says about the year.
+#[derive(Debug, Clone, Serialize)]
+pub struct ShellReport {
     pub sources: Vec<Source>,
     pub totals: Totals,
     pub first_command: Option<Timestamp>,
@@ -54,7 +64,7 @@ pub struct Report {
     pub data_quality: DataQuality,
 }
 
-#[derive(Debug, Serialize)]
+#[derive(Debug, Clone, Serialize)]
 pub struct Source {
     pub shell: Shell,
     pub path: String,
@@ -63,7 +73,7 @@ pub struct Source {
     pub has_timestamps: bool,
 }
 
-#[derive(Debug, Serialize)]
+#[derive(Debug, Clone, Serialize)]
 pub struct Totals {
     /// Command lines entered.
     pub commands: usize,
@@ -72,7 +82,7 @@ pub struct Totals {
     pub distinct_programs: usize,
 }
 
-#[derive(Debug, Serialize, PartialEq)]
+#[derive(Debug, Clone, Serialize, PartialEq)]
 pub struct Ranked {
     pub name: String,
     pub count: usize,
@@ -80,7 +90,7 @@ pub struct Ranked {
 }
 
 /// How much of the history could be placed in time.
-#[derive(Debug, Default, Serialize)]
+#[derive(Debug, Clone, Default, Serialize)]
 pub struct DataQuality {
     /// Counted, with their own timestamp.
     pub dated: usize,
@@ -113,7 +123,7 @@ struct Counted<'a> {
 
 /// Builds the report. Call [`crate::sources::mark_duplicates`] on `histories` first so commands
 /// recorded by two sources count once.
-pub fn build(histories: &[History], aliases: &Aliases, opts: &Options) -> Report {
+pub fn build(histories: &[History], aliases: &Aliases, opts: &Options) -> ShellReport {
     let mut quality = DataQuality::default();
     let mut counted: Vec<Counted> = Vec::new();
     let mut first_command: Option<Timestamp> = None;
@@ -223,8 +233,7 @@ pub fn build(histories: &[History], aliases: &Aliases, opts: &Options) -> Report
         opts.top,
     );
 
-    Report {
-        year: opts.year,
+    ShellReport {
         sources,
         totals: Totals {
             commands: counted.len(),

@@ -27,6 +27,7 @@ pub fn render(report: &Report, opts: &Options) -> String {
     let theme = Theme::get(opts.theme);
     let glyphs = Glyphs::new(opts.ascii);
     let ctx = Ctx {
+        year: report.year,
         theme: &theme,
         glyphs: &glyphs,
         tz: opts.tz,

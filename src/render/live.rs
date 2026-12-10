@@ -177,6 +177,7 @@ impl<'a> App<'a> {
         let area = frame.area();
         let buf = frame.buffer_mut();
         let ctx = Ctx {
+            year: self.report.year,
             theme: &self.theme,
             glyphs: &self.glyphs,
             tz: self.tz,

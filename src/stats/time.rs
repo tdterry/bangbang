@@ -7,7 +7,7 @@ use serde::Serialize;
 
 use super::{Counted, Ranked, rank};
 
-#[derive(Debug, Serialize)]
+#[derive(Debug, Clone, Serialize)]
 pub struct TimeStats {
     /// Commands with their own timestamp. Every number below counts only these.
     pub dated_commands: usize,
@@ -30,7 +30,7 @@ pub struct TimeStats {
     pub rhythm: Rhythm,
 }
 
-#[derive(Debug, Serialize)]
+#[derive(Debug, Clone, Serialize)]
 pub struct BusiestDay {
     pub date: Date,
     pub commands: usize,
@@ -39,7 +39,7 @@ pub struct BusiestDay {
 }
 
 /// The longest run of consecutive days with at least one command.
-#[derive(Debug, Serialize, PartialEq)]
+#[derive(Debug, Clone, Serialize, PartialEq)]
 pub struct Streak {
     pub days: usize,
     pub start: Date,
@@ -47,7 +47,7 @@ pub struct Streak {
 }
 
 /// What time of day you're at the keyboard.
-#[derive(Debug, Serialize)]
+#[derive(Debug, Clone, Serialize)]
 pub struct Rhythm {
     pub title: &'static str,
     /// Share of commands between midnight and 5am.

@@ -6,7 +6,7 @@ use std::process::Command;
 use bangbang::aliases::Aliases;
 use bangbang::render::{ColorLevel, ThemeName, text};
 use bangbang::sources::{self, History, Shell};
-use bangbang::stats::{self, Options, Report};
+use bangbang::stats::{self, Options, Report, ShellReport};
 use jiff::tz::TimeZone;
 
 fn fixture(name: &str) -> PathBuf {
@@ -42,7 +42,15 @@ fn report_from(mut histories: Vec<History>, top: usize) -> Report {
     for source in &mut report.sources {
         source.path = source.path.replace('\\', "/");
     }
-    report
+    Report {
+        year: 2026,
+        shell: Some(report),
+        agents: None,
+    }
+}
+
+fn shell(report: &Report) -> &ShellReport {
+    report.shell.as_ref().expect("a shell report")
 }
 
 /// An atuin database holding one command the zsh fixture also has, and one of its own.
@@ -126,8 +134,9 @@ fn cli_prints_json_for_a_given_file() {
         String::from_utf8_lossy(&output.stderr)
     );
     let json: serde_json::Value = serde_json::from_slice(&output.stdout).unwrap();
-    assert_eq!(json["totals"]["commands"], 5);
-    assert_eq!(json["sources"][0]["shell"], "bash");
+    assert_eq!(json["shell"]["totals"]["commands"], 5);
+    assert_eq!(json["shell"]["sources"][0]["shell"], "bash");
+    assert!(json["agents"].is_null(), "--file reads shell history only");
 }
 
 #[test]
@@ -171,7 +180,7 @@ fn every_format_together() {
     );
 
     let report = report_from(histories, 12);
-    assert_eq!(report.data_quality.duplicates, 1);
+    assert_eq!(shell(&report).data_quality.duplicates, 1);
     insta::assert_snapshot!("every_format_text", plain_text(&report, 100));
 }
 
@@ -192,7 +201,7 @@ fn cli_reads_every_format_and_counts_shared_commands_once() {
     );
 
     let json: serde_json::Value = serde_json::from_slice(&output.stdout).unwrap();
-    let per_source: Vec<_> = json["sources"]
+    let per_source: Vec<_> = json["shell"]["sources"]
         .as_array()
         .unwrap()
         .iter()
@@ -214,7 +223,7 @@ fn cli_reads_every_format_and_counts_shared_commands_once() {
             ("atuin", 2),
         ]
     );
-    assert_eq!(json["data_quality"]["duplicates"], 1);
+    assert_eq!(json["shell"]["data_quality"]["duplicates"], 1);
 }
 
 #[test]
@@ -501,8 +510,8 @@ fn extras_cards() {
     std::fs::write(&path, extras_history()).unwrap();
     let mut report = report_from(vec![sources::load(&path, Shell::Zsh).unwrap()], 10);
     // The temp directory differs every run.
-    report.sources[0].path = "~/.zsh_history".into();
-    let e = &report.extras;
+    report.shell.as_mut().unwrap().sources[0].path = "~/.zsh_history".into();
+    let e = &shell(&report).extras;
 
     let pipes = e.pipes.as_ref().unwrap();
     assert_eq!((pipes.pipelines, pipes.most), (2, 3));
