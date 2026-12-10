@@ -53,6 +53,39 @@ expression: "plain_text(&report, 100)"
   11 git pull           ███▌                      1   9.1% of git
   12 git push           ███▌                      1   9.1% of git
 
+  !! WHEN YOU TYPE
+      midnight    6am         noon        6pm
+  Mon ░░· ▒▒· · · · · · · · · · · ▓▓· · · · · · · · ·
+  Tue · · · · · · · · · · · · · · · · · · · · · · · ▓▓
+  Wed · · · · · · ░░· · · · · · · · · · · · · · · · ·
+  Thu · · · · · · · · · · · · ▓▓· · · · · · · ██· · ·
+  Fri · · · · · · · · · · · · ▒▒· · · · · · · · · · ·
+  Sat ▓▓· · · · · · · · · · · · · · · · ▒▒· · · · · ·
+  Sun · · · · ░░· · · · · · · · · · · · · · · · · · ·
+
+  Night Owl  28.0% after midnight · 4.0% before 9am
+  Busiest hour noon, busiest day Thursday.
+
+  !! YOUR YEAR
+  ███
+  ███
+  ███ ▁▁▁ ▁▁▁                     ▁▁▁
+  ███ ███ ███     ▆▆▆     ▆▆▆     ███     ▃▃▃
+  Jan Feb Mar Apr May Jun Jul Aug Sep Oct Nov Dec
+
+  Peak month: January, 11 commands.
+  Busiest day: Thu, Jan 1, 5 commands (git, cd, grep).
+  Longest streak: 4 days (Jan 1 → Jan 4). Active on 11 days.
+
+  !! WHERE YOU WORKED
+  1 /infra    ████████████████████████  1  50.0%
+  2 /src/app  ████████████████████████  1  50.0%
+
+  !! YOUR SHELL PERSONALITY
+  The Git Historian
+  You commit, you diff, you rebase. The past is never really past.
+  version control 25% · text & search 20% · languages & builds 16% · navigation 16%
+
   !! NOTES
   · 8 commands have no timestamps, so they all count toward 2026.
   · PowerShell never records when commands ran; atuin can, and bangbang reads it.

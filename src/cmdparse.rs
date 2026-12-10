@@ -28,6 +28,8 @@ pub struct SimpleCommand {
     /// For tools with subcommands, e.g. `status` for `git status` or `compose up` for
     /// `docker compose up`.
     pub subcommand: Option<String>,
+    /// Everything after the program name, unquoted.
+    pub args: Vec<String>,
 }
 
 /// Parses `line` into the programs it runs. `aliases` (POSIX shell aliases) are expanded only in
@@ -368,6 +370,7 @@ fn simple_command(words: &[String], dialect: Dialect) -> Option<SimpleCommand> {
     Some(SimpleCommand {
         program,
         subcommand,
+        args: args.to_vec(),
     })
 }
 

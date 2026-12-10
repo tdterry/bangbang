@@ -7,12 +7,21 @@ use std::collections::HashMap;
 use std::path::PathBuf;
 
 use jiff::Timestamp;
+use jiff::civil::DateTime;
 use jiff::tz::TimeZone;
 use serde::Serialize;
 
 use crate::aliases::Aliases;
-use crate::cmdparse;
+use crate::cmdparse::{self, SimpleCommand};
 use crate::sources::{History, Shell, display_path};
+
+mod dirs;
+mod personality;
+mod time;
+
+pub use dirs::Directories;
+pub use personality::{Personality, category_of};
+pub use time::{BusiestDay, Rhythm, Streak, TimeStats};
 
 pub struct Options {
     /// The calendar year to report on, in `tz`.
@@ -22,6 +31,8 @@ pub struct Options {
     pub top: usize,
     /// Used to shorten paths to `~/…` in the report.
     pub home: Option<PathBuf>,
+    /// Show only the last part of each directory path.
+    pub private: bool,
 }
 
 #[derive(Debug, Serialize)]
@@ -34,6 +45,11 @@ pub struct Report {
     pub top_programs: Vec<Ranked>,
     /// `percent` here is the share of that program's runs, e.g. `git status` vs all `git`.
     pub top_subcommands: Vec<Ranked>,
+    /// When you typed. `None` when no counted command has its own timestamp.
+    pub time: Option<TimeStats>,
+    pub directories: Directories,
+    /// `None` when none of your programs fit a category.
+    pub personality: Option<Personality>,
     pub data_quality: DataQuality,
 }
 
@@ -80,14 +96,20 @@ pub struct DataQuality {
     pub duplicates: usize,
 }
 
+/// A command line that counts toward the report, parsed once and shared by every card.
+struct Counted<'a> {
+    /// Local date and time, only when the entry has its own timestamp. Inferred times are too
+    /// rough for time-of-day stats.
+    when: Option<DateTime>,
+    cwd: Option<&'a str>,
+    commands: Vec<SimpleCommand>,
+}
+
 /// Builds the report. Call [`crate::sources::mark_duplicates`] on `histories` first so commands
 /// recorded by two sources count once.
 pub fn build(histories: &[History], aliases: &Aliases, opts: &Options) -> Report {
     let mut quality = DataQuality::default();
-    let mut programs: HashMap<String, usize> = HashMap::new();
-    let mut subcommands: HashMap<(String, String), usize> = HashMap::new();
-    let mut commands = 0;
-    let mut programs_run = 0;
+    let mut counted: Vec<Counted> = Vec::new();
     let mut first_command: Option<Timestamp> = None;
     let mut last_command: Option<Timestamp> = None;
     let mut sources = Vec::new();
@@ -99,15 +121,17 @@ pub fn build(histories: &[History], aliases: &Aliases, opts: &Options) -> Report
             .modified
             .is_some_and(|m| m.to_zoned_datetime(opts.tz.clone()).year() < opts.year);
         let dialect = history.shell.dialect();
-        let mut counted = 0;
+        let mut from_source = 0;
         for entry in &history.entries {
             if entry.duplicate {
                 quality.duplicates += 1;
                 continue;
             }
+            let mut when = None;
             match entry.time {
                 Some(time) => {
-                    if time.to_zoned_datetime(opts.tz.clone()).year() != opts.year {
+                    let local = time.to_zoned_datetime(opts.tz.clone()).datetime();
+                    if local.year() != opts.year {
                         quality.other_years += 1;
                         continue;
                     }
@@ -115,6 +139,7 @@ pub fn build(histories: &[History], aliases: &Aliases, opts: &Options) -> Report
                         quality.inferred += 1;
                     } else {
                         quality.dated += 1;
+                        when = Some(local);
                     }
                     first_command = Some(first_command.map_or(time, |t| t.min(time)));
                     last_command = Some(last_command.map_or(time, |t| t.max(time)));
@@ -125,24 +150,32 @@ pub fn build(histories: &[History], aliases: &Aliases, opts: &Options) -> Report
                 }
                 None => quality.undated_included += 1,
             }
-            counted += 1;
-            for command in cmdparse::parse(&entry.raw, dialect, aliases) {
-                programs_run += 1;
-                if let Some(sub) = command.subcommand {
-                    *subcommands
-                        .entry((command.program.clone(), sub))
-                        .or_default() += 1;
-                }
-                *programs.entry(command.program).or_default() += 1;
-            }
+            from_source += 1;
+            counted.push(Counted {
+                when,
+                cwd: entry.cwd.as_deref(),
+                commands: cmdparse::parse(&entry.raw, dialect, aliases),
+            });
         }
-        commands += counted;
         sources.push(Source {
             shell: history.shell,
             path: display_path(&history.path, opts.home.as_deref()),
-            commands: counted,
+            commands: from_source,
             has_timestamps,
         });
+    }
+
+    let mut programs: HashMap<String, usize> = HashMap::new();
+    let mut subcommands: HashMap<(String, String), usize> = HashMap::new();
+    let mut programs_run = 0;
+    for command in counted.iter().flat_map(|c| &c.commands) {
+        programs_run += 1;
+        if let Some(sub) = &command.subcommand {
+            *subcommands
+                .entry((command.program.clone(), sub.clone()))
+                .or_default() += 1;
+        }
+        *programs.entry(command.program.clone()).or_default() += 1;
     }
 
     let top_subcommands = rank(
@@ -156,6 +189,7 @@ pub fn build(histories: &[History], aliases: &Aliases, opts: &Options) -> Report
         opts.top,
     );
     let distinct_programs = programs.len();
+    let personality = personality::build(&programs);
     let top_programs = rank(
         programs
             .into_iter()
@@ -168,7 +202,7 @@ pub fn build(histories: &[History], aliases: &Aliases, opts: &Options) -> Report
         year: opts.year,
         sources,
         totals: Totals {
-            commands,
+            commands: counted.len(),
             programs_run,
             distinct_programs,
         },
@@ -176,6 +210,9 @@ pub fn build(histories: &[History], aliases: &Aliases, opts: &Options) -> Report
         last_command,
         top_programs,
         top_subcommands,
+        time: time::build(&counted),
+        directories: dirs::build(&counted, opts),
+        personality,
         data_quality: quality,
     }
 }
@@ -222,6 +259,7 @@ mod tests {
             tz: TimeZone::UTC,
             top: 10,
             home: None,
+            private: false,
         }
     }
 

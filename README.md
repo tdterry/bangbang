@@ -1,6 +1,6 @@
 # bangbang `!!`
 
-Your year in the shell, re-run. `bangbang` reads your shell history and recaps your year: top commands, top subcommands, and more. Everything stays on your machine.
+Your year in the shell, re-run. `bangbang` reads your shell history and recaps your year: top commands and subcommands, a weekday × hour heatmap, your busiest day and longest streak, where you worked, and your shell personality. Everything stays on your machine.
 
 ```sh
 cargo run --release                  # recap this year
@@ -18,6 +18,7 @@ cargo run --release -- --json        # raw stats
 | `--aliases PATH` | Read aliases from `alias` output; `alias \| bangbang --aliases -` picks up plugin aliases (oh-my-zsh etc.) |
 | `--no-aliases` | Count aliases as typed |
 | `--top N` | Entries per top list (default 10) |
+| `--private` | Show only the last folder of each directory (`…/app`); folders with the same name are counted together |
 | `--json` | Print stats as JSON |
 | `--no-color` | No colors (`NO_COLOR` works too) |
 

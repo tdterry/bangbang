@@ -45,6 +45,39 @@ expression: "plain_text(&report, 80)"
    9 git add            ██████                    1  14.3% of git
   10 git commit         ██████                    1  14.3% of git
 
+  !! WHEN YOU TYPE
+      midnight    6am         noon        6pm
+  Mon ░░· ▒▒· · · · · · · · · · · ▓▓· · · · · · · · ·
+  Tue · · · · · · · · · · · · · · · · · · · · · · · ▓▓
+  Wed · · · · · · ░░· · · · · · · · · · · · · · · · ·
+  Thu · · · · · · · · · · · · ▓▓· · · · · · · ██· · ·
+  Fri · · · · · · · · · · · · ▒▒· · · · · · · · · · ·
+  Sat · · · · · · · · · · · · · · · · · ▒▒· · · · · ·
+  Sun · · · · · · · · · · · · · · · · · · · · · · · ·
+
+  Nine-to-Fiver  14.3% after midnight · 4.8% before 9am
+  Busiest hour noon, busiest day Thursday.
+
+  !! YOUR YEAR
+  ███
+  ███
+  ███ ▆▆▆ ▆▆▆     ▂▂▂     ▂▂▂     ▆▆▆
+  ███ ███ ███     ███     ███     ███     ▅▅▅
+  Jan Feb Mar Apr May Jun Jul Aug Sep Oct Nov Dec
+
+  Peak month: January, 7 commands.
+  Busiest day: Thu, Jan 1, 5 commands (git, cd, grep).
+  Longest streak: 2 days (Jan 1 → Jan 2). Active on 9 days.
+
+  !! WHERE YOU CD'D
+  1 /var/log         ████████████████████████  1  50.0%
+  2 ~/work/bangbang  ████████████████████████  1  50.0%
+
+  !! YOUR SHELL PERSONALITY
+  The Git Historian
+  You commit, you diff, you rebase. The past is never really past.
+  version control 26% · languages & builds 18% · text & search 15% · containers 11%
+
   !! NOTES
   · 1 older command has no timestamp and was left out.
   · 2 commands had no timestamp and took the time of the command before.
