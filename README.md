@@ -44,6 +44,8 @@ Every source found is read, and a command recorded by two of them (say zsh's fil
 
 A history file without timestamps counts toward a year only if it was modified during or after that year.
 
+Aliases are expanded before counting, so `k get pods` counts as `kubectl get`. They're read from `~/.zshrc`, `~/.bashrc`, `~/.bash_profile`, `~/.bash_aliases`, `~/.aliases` and `~/.zsh_aliases`. Functions there that just wrap one command and pass their arguments along (`kc() { kubectl --context=prod "$@"; }`) are expanded the same way. Aliases defined by plugins or sourced files are only found with `--aliases`.
+
 See [PLAN.md](PLAN.md) for what's next.
 
 ## Development
