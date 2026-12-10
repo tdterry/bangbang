@@ -1,6 +1,6 @@
-//! The fun extras: habits, pipes and one-liners, oops, and what's new this year.
+//! The fun extras: habits, pipes, oops, and what's new this year.
 
-use ratatui::style::{Modifier, Style};
+use ratatui::style::Style;
 use ratatui::text::{Line, Span};
 
 use super::rankings::{Names, ranking};
@@ -15,8 +15,8 @@ pub(super) fn has_habits(report: &Report) -> bool {
     report.time.is_some() || report.extras.editors.len() >= 2 || !report.extras.slowest.is_empty()
 }
 
-pub(super) fn has_one_liners(report: &Report) -> bool {
-    report.extras.longest.is_some() || report.extras.pipes.is_some()
+pub(super) fn has_pipes(report: &Report) -> bool {
+    report.extras.pipes.is_some()
 }
 
 pub(super) fn has_oops(report: &Report) -> bool {
@@ -135,72 +135,27 @@ fn duration(seconds: f64) -> String {
     }
 }
 
-pub(super) fn one_liners(report: &Report, width: usize, ctx: &Ctx) -> Vec<Line<'static>> {
-    let mut lines = Vec::new();
-    if let Some(longest) = &report.extras.longest {
-        lines.push(heading("Your longest one-liner", ctx));
-        // At most three lines of it, typed out as the card animates.
-        let shown =
-            (longest.command.chars().count() as f32 * ctx.progress.clamp(0.0, 1.0)).ceil() as usize;
-        let command: String = longest.command.chars().take(shown).collect();
-        let budget = width.saturating_sub(2) * 3;
-        let command = truncate(&command, budget, ctx.glyphs);
-        let code = Style::new().fg(color_of(ctx)).add_modifier(Modifier::BOLD);
-        for (i, chunk) in chunks(&command, width.saturating_sub(2))
-            .into_iter()
-            .enumerate()
-        {
-            let prompt = if i == 0 { "$ " } else { "  " };
-            lines.push(Line::from(vec![
-                Span::styled(prompt, ctx.dim()),
-                Span::styled(chunk, code),
-            ]));
-        }
-        lines.push(Line::styled(
-            format!(
-                "{} characters, {} pipe{}.",
-                thousands(longest.length),
-                longest.pipes,
-                if longest.pipes == 1 { "" } else { "s" }
-            ),
-            ctx.dim(),
-        ));
-    }
-    if let Some(pipes) = &report.extras.pipes {
-        if !lines.is_empty() {
-            lines.push(Line::default());
-        }
-        lines.push(Line::from(vec![
-            Span::styled(
-                thousands(ctx.tween(pipes.pipelines)),
-                ctx.strong(ctx.theme.accent),
-            ),
-            Span::styled(" commands with a pipe", ctx.text()),
-            Span::styled(ctx.glyphs.separator.to_string(), ctx.dim()),
-            Span::styled("up to ", ctx.text()),
-            Span::styled(pipes.most.to_string(), ctx.strong(ctx.theme.cool)),
-            Span::styled(" in one", ctx.text()),
-        ]));
-        if !pipes.into.is_empty() {
-            lines.push(Line::default());
-            lines.push(heading("What you pipe into", ctx));
-            lines.extend(ranking(&pipes.into, width, Names::Programs, ctx));
-        }
+pub(super) fn pipes(report: &Report, width: usize, ctx: &Ctx) -> Vec<Line<'static>> {
+    let Some(pipes) = &report.extras.pipes else {
+        return Vec::new();
+    };
+    let mut lines = vec![Line::from(vec![
+        Span::styled(
+            thousands(ctx.tween(pipes.pipelines)),
+            ctx.strong(ctx.theme.accent),
+        ),
+        Span::styled(" commands with a pipe", ctx.text()),
+        Span::styled(ctx.glyphs.separator.to_string(), ctx.dim()),
+        Span::styled("up to ", ctx.text()),
+        Span::styled(pipes.most.to_string(), ctx.strong(ctx.theme.cool)),
+        Span::styled(" in one", ctx.text()),
+    ])];
+    if !pipes.into.is_empty() {
+        lines.push(Line::default());
+        lines.push(heading("What you pipe into", ctx));
+        lines.extend(ranking(&pipes.into, width, Names::Programs, ctx));
     }
     lines
-}
-
-fn color_of(ctx: &Ctx) -> ratatui::style::Color {
-    along(&ctx.theme.title, 0.5)
-}
-
-/// Cuts `text` into pieces of `width` characters.
-fn chunks(text: &str, width: usize) -> Vec<String> {
-    let chars: Vec<char> = text.chars().collect();
-    chars
-        .chunks(width.max(1))
-        .map(|c| c.iter().collect())
-        .collect()
 }
 
 pub(super) fn oops(report: &Report, _width: usize, ctx: &Ctx) -> Vec<Line<'static>> {
@@ -374,10 +329,5 @@ mod tests {
         assert_eq!(duration(4.25), "4.2s");
         assert_eq!(duration(192.0), "3m 12s");
         assert_eq!(duration(7500.0), "2h 5m");
-    }
-
-    #[test]
-    fn chunks_by_characters() {
-        assert_eq!(chunks("abcdefg", 3), ["abc", "def", "g"]);
     }
 }

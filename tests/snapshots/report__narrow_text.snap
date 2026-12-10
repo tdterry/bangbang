@@ -115,18 +115,7 @@ expression: "plain_text(&report, 60)"
 │                                                          │
 ╰──────────────────────────────────────────────────────────╯
 
-╭ !! WHERE YOU CD'D ───────────────────────────────────────╮
-│                                                          │
-│  1 ~/work/bangbang  ████████████████████████  1 100.0%   │
-│                                                          │
-╰──────────────────────────────────────────────────────────╯
-
-╭ !! PIPES & ONE-LINERS ───────────────────────────────────╮
-│                                                          │
-│  Your longest one-liner                                  │
-│  $ plain line written after EXTENDED_HISTORY was turned  │
-│     off                                                  │
-│  56 characters, 0 pipes.                                 │
+╭ !! PIPES ────────────────────────────────────────────────╮
 │                                                          │
 │  2 commands with a pipe · up to 1 in one                 │
 │                                                          │

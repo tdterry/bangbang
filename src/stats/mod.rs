@@ -15,13 +15,11 @@ use crate::aliases::Aliases;
 use crate::cmdparse::{self, SimpleCommand};
 use crate::sources::{History, Shell, display_path};
 
-mod dirs;
 mod extras;
 mod personality;
 mod time;
 
-pub use dirs::Directories;
-pub use extras::{Extras, Failures, Newcomer, OneLiner, Pipes, Rage, Slow, Typo};
+pub use extras::{Extras, Failures, Newcomer, Pipes, Rage, Slow, Typo};
 pub use personality::{Personality, category_of};
 pub use time::{BusiestDay, Rhythm, Streak, TimeStats};
 
@@ -33,8 +31,6 @@ pub struct Options {
     pub top: usize,
     /// Used to shorten paths to `~/…` in the report.
     pub home: Option<PathBuf>,
-    /// Show only the last part of each directory path.
-    pub private: bool,
     /// Whether a program is installed, so it isn't mistaken for a typo. `None` skips the
     /// check, which keeps tests independent of the machine.
     pub command_exists: Option<fn(&str) -> bool>,
@@ -52,7 +48,6 @@ pub struct Report {
     pub top_subcommands: Vec<Ranked>,
     /// When you typed. `None` when no counted command has its own timestamp.
     pub time: Option<TimeStats>,
-    pub directories: Directories,
     /// `None` when none of your programs fit a category.
     pub personality: Option<Personality>,
     pub extras: Extras,
@@ -113,7 +108,6 @@ struct Counted<'a> {
     at: Option<Timestamp>,
     duration: Option<jiff::SignedDuration>,
     exit: Option<i32>,
-    cwd: Option<&'a str>,
     commands: Vec<SimpleCommand>,
 }
 
@@ -184,7 +178,6 @@ pub fn build(histories: &[History], aliases: &Aliases, opts: &Options) -> Report
                 at: when.and(entry.time),
                 duration: entry.duration,
                 exit: entry.exit_code,
-                cwd: entry.cwd.as_deref(),
                 commands: cmdparse::parse(&entry.raw, dialect, aliases),
             });
         }
@@ -243,7 +236,6 @@ pub fn build(histories: &[History], aliases: &Aliases, opts: &Options) -> Report
         top_programs,
         top_subcommands,
         time: time::build(&counted),
-        directories: dirs::build(&counted, opts),
         personality,
         extras,
         data_quality: quality,
@@ -292,7 +284,6 @@ mod tests {
             tz: TimeZone::UTC,
             top: 10,
             home: None,
-            private: false,
             command_exists: None,
         }
     }

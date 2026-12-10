@@ -128,12 +128,7 @@ expression: text
 │                                                                              │
 ╰──────────────────────────────────────────────────────────────────────────────╯
 
-╭ !! PIPES & ONE-LINERS ───────────────────────────────────────────────────────╮
-│                                                                              │
-│  Your longest one-liner                                                      │
-│  $ curl -H 'Authorization: Bearer ***' https://api.example.com/items | jq '  │
-│    .items[]' | grep -v draft                                                 │
-│  106 characters, 2 pipes.                                                    │
+╭ !! PIPES ────────────────────────────────────────────────────────────────────╮
 │                                                                              │
 │  2 commands with a pipe · up to 3 in one                                     │
 │                                                                              │

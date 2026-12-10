@@ -71,8 +71,7 @@ pub enum Card {
     YourYear,
     BigDays,
     Habits,
-    Directories,
-    OneLiners,
+    Pipes,
     Oops,
     NewThisYear,
     Personality,
@@ -96,15 +95,8 @@ pub fn deck(report: &Report) -> Vec<Card> {
         if extras::has_habits(report) {
             deck.push(Card::Habits);
         }
-        let dirs = &report.directories;
-        if !dirs.worked_in.is_empty() || !dirs.cd_targets.is_empty() {
-            deck.push(Card::Directories);
-        }
         for (card, has) in [
-            (
-                Card::OneLiners,
-                extras::has_one_liners as fn(&Report) -> bool,
-            ),
+            (Card::Pipes, extras::has_pipes as fn(&Report) -> bool),
             (Card::Oops, extras::has_oops),
             (Card::NewThisYear, extras::has_new_this_year),
         ] {
@@ -134,11 +126,9 @@ impl Card {
             Card::YourYear => "Your year".into(),
             Card::BigDays => "Big days".into(),
             Card::Habits => "Habits".into(),
-            Card::OneLiners => "Pipes & one-liners".into(),
+            Card::Pipes => "Pipes".into(),
             Card::Oops => "Oops".into(),
             Card::NewThisYear => "New this year".into(),
-            Card::Directories if report.directories.worked_in.is_empty() => "Where you cd'd".into(),
-            Card::Directories => "Where you worked".into(),
             Card::Personality => "Your shell personality".into(),
             Card::Outro => "See you next year".into(),
             Card::Notes => "Notes".into(),
@@ -156,10 +146,9 @@ impl Card {
             Card::YourYear => time::your_year(report, width, ctx),
             Card::BigDays => time::big_days(report, width, ctx),
             Card::Habits => extras::habits(report, width, ctx),
-            Card::OneLiners => extras::one_liners(report, width, ctx),
+            Card::Pipes => extras::pipes(report, width, ctx),
             Card::Oops => extras::oops(report, width, ctx),
             Card::NewThisYear => extras::new_this_year(report, width, ctx),
-            Card::Directories => rankings::directories(report, width, ctx),
             Card::Personality => summary::personality(report, width, ctx),
             Card::Outro => summary::outro(report, width, ctx),
             Card::Notes => summary::notes_card(report, width, ctx),
@@ -258,22 +247,6 @@ pub(crate) fn truncate(s: &str, width: usize, glyphs: &Glyphs) -> String {
     out
 }
 
-/// Keeps the end of a path, cutting at a separator: `~/work/clients/acme/app` → `…/acme/app`.
-pub(crate) fn truncate_left(s: &str, width: usize, glyphs: &Glyphs) -> String {
-    let s = glyphs.clean(s);
-    let len = s.chars().count();
-    if len <= width {
-        return s;
-    }
-    let keep = width.saturating_sub(glyphs.ellipsis.chars().count());
-    let tail: String = s.chars().skip(len - keep).collect();
-    let tail = match tail.find(['/', '\\']) {
-        Some(i) if i > 0 => &tail[i..],
-        _ => &tail[..],
-    };
-    format!("{}{tail}", glyphs.ellipsis)
-}
-
 /// Breaks `text` into lines of at most `width` characters at spaces.
 pub(crate) fn wrap(text: &str, width: usize) -> Vec<String> {
     let mut lines = Vec::new();
@@ -336,15 +309,10 @@ mod tests {
     }
 
     #[test]
-    fn truncates_both_ways() {
+    fn truncates_with_an_ellipsis() {
         let g = Glyphs::new(false);
         assert_eq!(truncate("kubectl", 10, &g), "kubectl");
         assert_eq!(truncate("docker compose up", 10, &g), "docker co…");
-        assert_eq!(truncate_left("~/work/app", 20, &g), "~/work/app");
-        assert_eq!(
-            truncate_left("~/work/clients/acme/app", 12, &g),
-            "…/acme/app"
-        );
         let ascii = Glyphs::new(true);
         assert_eq!(truncate("docker compose up", 10, &ascii), "docker ...");
     }

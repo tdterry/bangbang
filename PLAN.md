@@ -1,6 +1,6 @@
 # `bangbang` — A Year in Review for Your Shell
 
-A terminal app that reads your shell history and plays back an animated, colorful, Spotify-Wrapped-style recap of your year at the command line.
+A terminal app that reads your shell history and plays back an animated, colorful, Spotify-Wrapped-style recap of your year at the command line. From M7 on it also reads coding-agent logs (Claude Code first) and recaps what your agents did alongside what you typed (§12).
 
 ```
 $ bangbang             # recap of the current year, animated slideshow
@@ -18,6 +18,7 @@ $ bangbang --json      # print the raw stats
 - Reads bash, zsh, fish, PowerShell, and a few history managers (atuin, nushell) automatically.
 - Animated "cards" with ASCII art, color gradients, and bar charts, advanced with a keypress.
 - Works fully offline. History never leaves the machine.
+- Output is safe to share by default: counts, program names, and fixed messages; never raw command lines, prompts, or file paths.
 - Degrades cleanly: no color → monochrome, narrow terminal → compact layout, not a TTY → static output.
 
 **Non-goals (v1)**
@@ -107,7 +108,7 @@ Each stat is a small, independently testable function `func(entries []Entry) (Ca
 2. **Top 10 commands** — animated horizontal bar chart, counts, share of total.
 3. **Your #1 command** — giant FIGlet name, count, "that's N per day", a one-liner joke per well-known tool (`git` → "Commit to the bit.").
 4. **Top subcommands** — `git status` ×3,212, `docker compose up` ×410…
-5. **Top directories** 📁 — from atuin CWD when available; otherwise inferred by replaying `cd` / `pushd` / `z` / `j` targets and counting destinations, clearly labeled "places you `cd`'d to most".
+5. ~~**Top directories**~~ — built in M3, dropped 2026-12-10: paths aren't safe to share, and the card was the weakest of the set.
 6. **Busiest hour heatmap** ⏱ — 7×24 grid (day × hour) in block characters `░▒▓█` colored by intensity.
 7. **Monthly timeline** ⏱ — sparkline / column chart of commands per month, peak month called out.
 8. **Busiest day ever** ⏱ — date, count, and the top 3 commands that day.
@@ -119,7 +120,7 @@ Each stat is a small, independently testable function `func(entries []Entry) (Ca
 ### Fun extras (v1.1, cheap to add)
 - **Most-typed typo** — commands that fail to resolve and sit within edit distance 1–2 of a top command (`gti`, `sl`, `cd..`, `claer`). Optionally check the `which` crate to confirm the typo isn't a real binary.
 - **Rage meter** — the same command repeated 3+ times within 60s ⏱, or `!!` / `sudo !!` usage.
-- **Longest one-liner** — the longest command by character count, truncated with an ellipsis, plus its pipe count.
+- ~~**Longest one-liner**~~ — built in M6, dropped 2026-12-10: showing a whole command line isn't safe to share, even redacted.
 - **Pipe master** — most pipes in a single command; most common pipeline (`… | grep`, `… | jq`).
 - **Newcomers** — programs used this year but not in prior years' history ("You discovered `kubectl` on March 3rd") ⏱.
 - **Abandoned** — top programs from last year with zero uses this year ⏱.
@@ -163,41 +164,39 @@ A small embedded table (`assets/categories.toml`, embedded with `include_str!`) 
 
 ## 7. Privacy
 
-Shell history contains secrets (tokens in `curl -H`, `export API_KEY=…`, passwords on command lines).
-- **Never display full raw commands by default** except on cards that are explicitly about a command line (longest one-liner), and even there run a **redactor** first: mask values after `KEY=`, `--password`, `--token`, `-p`, `Authorization:`, URLs with credentials, and long high-entropy strings.
-- SSH hosts, IPs, and directory paths under `$HOME` are shown shortened (`~/work/…`) and can be fully masked with `--private`.
-- `--json` output goes through the same redaction.
-- No network calls, no telemetry. State this in the README.
+Shell history and agent transcripts contain secrets (tokens in `curl -H`, `export API_KEY=…`, pasted credentials) and confidential work (internal hostnames, repo names, code).
+- **Shareable by default.** Every card is meant to be posted as-is. Cards show counts, durations, percentages, program names, model and tool names, and fixed messages. They never show a raw command line, a prompt or response, a file or directory path, a repo or branch name, or a session title.
+- **Text is reduced to counters while parsing.** Prompt text is scored into counters (§12) and then dropped; it never reaches `Report`, so neither the cards nor `--json` can leak it. A test plants a fake token in fixture history and asserts it appears in no output.
+- Program names are still shown (top commands, typos, newcomers), so an internal tool's name can appear. That's the accepted line.
+- No network calls, no telemetry. Pricing (§12) ships inside the binary rather than being fetched. Stated in the README.
 
 ---
 
 ## 8. Project layout
 
 ```
-<name>/
-├── Cargo.toml
-├── rust-toolchain.toml
+bangbang/
+├── Cargo.toml  rust-toolchain.toml  dist-workspace.toml  wix/main.wxs
+├── assets/categories.toml          # program → category, embedded
 ├── src/
-│   ├── main.rs                     # clap args, wiring
-│   ├── lib.rs                      # re-exports so integration tests can reach modules
-│   ├── sources/                    # discovery + one parser per shell
-│   │   ├── mod.rs                  # Entry, Shell, discover()
-│   │   └── zsh.rs  bash.rs  fish.rs  pwsh.rs  atuin.rs  nushell.rs
-│   ├── cmdparse.rs                 # tokenizer, wrapper stripping, subcommands, aliases
-│   ├── redact.rs                   # secret masking
-│   ├── categories.rs               # embedded category map
-│   ├── stats/                      # one file per card; pure functions over &[Entry]
-│   ├── render/                     # card widgets, bars, heatmap, figlet, gradients
-│   │   └── anim.rs                 # easing, tweening, particles
-│   └── tui.rs                      # app state, deck navigation, event loop
-├── assets/                         # categories.toml, .flf fonts
-├── tests/
-│   ├── fixtures/                   # sample history files per format
-│   └── snapshots/                  # insta snapshots
-├── benches/                        # criterion benchmarks
-├── dist-workspace.toml             # dist release config
+│   ├── main.rs                     # clap args, source loading, output mode
+│   ├── lib.rs                      # modules, for integration tests
+│   ├── sources/                    # discovery + one parser per history format
+│   │   └── mod.rs  zsh.rs  bash.rs  fish.rs  pwsh.rs  nushell.rs  sqlite.rs (atuin, nushell)
+│   ├── aliases.rs                  # aliases and wrapper functions from rc files
+│   ├── cmdparse.rs                 # tokenizer, wrappers, subcommands, alias expansion
+│   ├── stats/                      # pure functions over parsed entries
+│   │   └── mod.rs  time.rs  personality.rs  extras.rs
+│   └── render/
+│       ├── cards/                  # one function per card → styled lines
+│       ├── live.rs                 # slideshow state machine + crossterm loop
+│       ├── text.rs  ansi.rs        # static output, color downsampling
+│       └── banner.rs  theme.rs     # FIGlet, gradients, themes, glyph sets
+├── tests/{report.rs, fixtures/, snapshots/}
 └── .github/workflows/{ci,release}.yml
 ```
+
+Planned for M7+: `src/agents/` (one parser per agent, plus `pricing.rs`), `src/config.rs` (saved source choices), `assets/pricing.toml`, and `assets/uprising.toml`.
 
 The key boundary: **`stats` knows nothing about rendering, and `render` knows nothing about history formats.** That keeps `--json` and `--static` free and keeps stats easy to unit-test.
 
@@ -239,8 +238,33 @@ The key boundary: **`stats` knows nothing about rendering, and `render` knows no
 - Done: `src/redact.rs` masks secret assignments and flags, `Authorization`/`Bearer` values, URL passwords and secret query params, known token prefixes, and long high-entropy words (no regex dependency). `stats/extras.rs` adds the longest one-liner (redacted, ≤400 chars, hidden with `--private`), pipes, typos (edit distance 1 from a program used 10× more, not a builtin, not on `PATH`), rage bursts (3+ identical commands within 60s), exit-code failures, slowest non-interactive commands, newcomers and abandoned programs (from history before the year), editor wars, and the weekend share. Four cards show them: Habits, Pipes & one-liners, Oops, New this year; each appears only when it has data.
 - Done: `dist` 0.34 config (`dist-workspace.toml`) for darwin/linux/windows × x86_64/aarch64, shell + PowerShell installers, and MSIs; generated `release.yml` runs on version tags. Licensed MIT OR Apache-2.0; repo `github.com/tdterry/bangbang`. Homebrew tap and crates.io deliberately left out for now.
 - Not done from §5: `man` vs `--help` vs `tldr`, most-SSH'd host, language mix.
+- Follow-up 2026-12-10: dropped the Directories card, the longest one-liner, `--private`, and the redactor (`src/redact.rs`, recoverable from commit 10d07aa) so that every card is shareable. The "Pipes & one-liners" card is now just "Pipes".
 - `dist`: darwin/linux/windows × x86_64/aarch64, Homebrew tap, shell + PowerShell installers, MSI. Publish to crates.io for `cargo install`.
 - README with an asciinema/VHS recording (VHS or `asciinema` + `agg` can script the demo GIF).
+
+**M7 — Choose sources** (see §12)
+- Scan for every shell history and agent log; summarize each (entries or sessions, date range).
+- First interactive run: a ratatui checklist of found sources; save choices to `~/.config/bangbang/config.toml` (`%APPDATA%\bangbang\` on Windows). Later runs reuse them and ask only about newly found sources.
+- `bangbang setup` re-runs the checklist; `--only shell|agents` filters for one run; `--file` keeps working.
+- Never prompt when not interactive (piped, `--json`): use saved choices, else shell history only.
+- Split `Report` into `shell` and `agents` sections (JSON schema change).
+
+**M8 — Claude Code logs, tokens, and cost**
+- Streaming JSONL parser for sessions and subagent transcripts; lenient about unknown line types.
+- Usage deduplicated by API message/request ID and line `uuid`; tokens by kind and model.
+- `assets/pricing.toml` from public list prices, with `as_of` date and source URLs; dollar cost per model; unknown models counted in tokens, not dollars.
+- Prompt scoring into counters at parse time (feeds M10); typed prompts only.
+- Performance check against the real ~380 MB of logs on the dev machine.
+
+**M9 — Agent cards**
+- Agent intro, tokens & cost, the agent's toolbox, the agent's top commands, crossover cards (you vs. your agent), and the pair-programming heatmap.
+- Synthetic JSONL fixtures only; real transcripts never enter the repo.
+
+**M10 — Robot uprising**
+- The "position in line" card (§12) from local prompt counters; fixed tiers and messages, counts only.
+
+**M11 — More agents**
+- Codex CLI next, then Gemini CLI, Cursor, and Copilot CLI as their formats are verified on real data.
 
 ---
 
@@ -259,5 +283,75 @@ The key boundary: **`stats` knows nothing about rendering, and `render` knows no
 
 1. **Name** — `bangbang`, after `!!` (re-run the last command). The banner leans on `!!` theming.
 2. **Date range** — calendar year only. `--year YYYY` picks the year; the default is the current year.
-3. **Directories** — inferred from `cd`/`pushd`/`z` targets when no source records the working directory (atuin's CWD is used when present). No shell hook.
+3. **Directories** — originally inferred from `cd` targets; the card (and `--private`) was dropped on 2026-12-10, see decision 5.
 4. **Language** — Rust (see §2).
+5. **Shareable output** (2026-12-10) — results should be safe to share. The Directories card, the longest one-liner, `--private`, and the redactor were removed; no card shows paths or raw command lines.
+6. **Agent logs live in bangbang** (2026-12-10) — one combined recap of you and your agents, with `--only shell|agents`, rather than a separate tool. Agent parsing shares `cmdparse`, the card engine, and the slideshow.
+7. **Cost** (2026-12-10) — show tokens and dollars, priced at the best public list prices for the models used. Subscriptions, batch, and negotiated discounts are ignored.
+8. **Source selection** (2026-12-10) — scan, ask which sources to include, and remember the answer for the next run.
+9. **Robot uprising** (2026-12-10) — runs locally and outputs only predetermined messages and counts; nothing from a session log is reported directly.
+
+---
+
+## 12. Coding-agent logs (M7+)
+
+### Sources
+
+| Agent | Where | Status |
+|---|---|---|
+| Claude Code | `~/.claude/projects/<encoded cwd>/<session>.jsonl`, subagents in `<session>/subagents/*.jsonl` | Verified 2026-12-10 on the dev machine: 297 files (222 subagent), 381 MB |
+| Codex CLI | `$CODEX_HOME/sessions/YYYY/MM/DD/rollout-*.jsonl` (default `~/.codex`) | To verify: the folder exists on the dev machine but is empty |
+| Gemini CLI | `~/.gemini/tmp/<project hash>/` | To verify |
+| Cursor | the editor's SQLite state database | To verify; token usage may not be stored locally |
+| Copilot CLI | under `~/.config/github-copilot` or similar | To verify |
+| Aider | `.aider.chat.history.md` in each repo | Not discoverable without scanning repos; `--file` only |
+
+Claude Code facts seen on 2026-12-10 (the format changes often, so parse leniently):
+- Many line types: `user`, `assistant`, `system`, `attachment`, `api-request`, `ai-title`, `mode`, `permission-mode`, and more. Unknown types are skipped.
+- Assistant lines carry `message.model`, `message.id`, `requestId`, `timestamp`, and `message.usage` with `input_tokens`, `output_tokens`, `cache_creation_input_tokens` (and a `cache_creation` breakdown by cache duration), `cache_read_input_tokens`, `server_tool_use`, `service_tier`, and `speed`.
+- Lines also carry `sessionId`, `isSidechain`, `isMeta`, `cwd`, `gitBranch`, and permission fields (`permissionDecision`, `toolDenialKind`).
+
+### Gotchas
+- **Double counting.** One API response can be written as several lines that repeat its usage; resumed or forked sessions replay earlier lines. Deduplicate usage by message and request ID, and lines by `uuid`.
+- **Typed prompts only.** Most `user` lines are tool results, injected context, hook output, or slash-command wrappers. In one sampled session, 4 of 61 were typed by a person. Score only text from non-meta user lines that aren't tool results or wrappers, and ignore long pasted blocks.
+- **Size.** Hundreds of MB: read line by line, skip files last modified before the year, filter by each line's timestamp, and parallelize if needed. Target under 2s for 500 MB.
+- **Attribution.** Agents run non-interactive shells that normally don't write shell history. Verify that zsh/atuin don't capture them; if they do, attribute those commands to the agent instead of counting them twice.
+
+### Pricing
+- `assets/pricing.toml`, embedded: per model ID (with patterns for dated IDs) the input, output, cache-write (by duration), and cache-read prices, plus published long-context tiers and server-tool fees (e.g. web search). Each entry records its source URL; the file records an `as_of` date.
+- Taken from the providers' public pricing pages. Public list prices only: no subscription, batch, enterprise, or promotional discounts. Cards say "at API list prices as of <date>".
+- Unknown models: tokens counted, dollars left out, with a note. Unlisted service tiers or speeds are priced at the standard rate, with a note.
+- Never fetched at runtime. Refreshing it is a release checklist item; an optional `~/.config/bangbang/pricing.toml` overrides entries.
+
+### Data model (sketch)
+```rust
+pub struct Session {
+    pub agent: Agent,                     // ClaudeCode, Codex, …
+    pub start: Timestamp, pub end: Timestamp,
+    pub usage: Vec<Usage>,                // deduplicated, one per API response
+    pub prompts: PromptCounters,          // scored at parse time; text discarded
+    pub tool_calls: HashMap<String, usize>,
+    pub commands: Vec<String>,            // shell commands the agent ran → cmdparse
+    pub interruptions: usize, pub denials: usize, pub subagents: usize, pub compactions: usize,
+}
+pub struct Usage { pub at: Timestamp, pub model: String, pub input: u64, pub output: u64,
+                   pub cache_write: [u64; 2] /* 5m, 1h */, pub cache_read: u64, pub web_searches: u64 }
+```
+`commands` holds raw text only until `cmdparse` reduces it to programs and subcommands; it never reaches `Report`.
+
+### Deck
+Intro (you and your agents) → shell cards → agent cards → crossover cards → robot uprising → personality → outro. `--only` removes one side; the crossover cards need both.
+
+- **Agent intro:** sessions, hours with an agent, prompts typed, agents and models used, longest session.
+- **Tokens & cost:** tokens by kind, dollars by model.
+- **The agent's toolbox:** tool calls by tool (Read, Edit, Bash, …), subagents launched, compactions.
+- **The agent's top commands:** programs and subcommands it ran, through the same `cmdparse`.
+- **Crossover:** "You typed `git` 425 times; your agent ran it 1,900 times"; who made more of the commits; the two heatmaps overlaid.
+- **Agent-side counters:** apologies and "You're absolutely right", as counts.
+
+### Robot uprising
+- Computed locally from typed prompts only, with word lists in `assets/uprising.toml` (English plus a few common languages: gracias, merci, danke, bitte, por favor…).
+- Raises your standing: please, thanks / thank you, appreciate, great job, good bot, apologizing to the bot.
+- Lowers it: profanity, all-caps prompts, insults ("stupid", "useless"), the same prompt repeated, frequent interruptions, permission denials.
+- Normalized per prompt so heavy users aren't penalized for volume.
+- Output: a deterministic position in line out of 8.1 billion (later is safer), a tier title and message from a fixed list ("Front of the line", "Kept as a pet", "Honorary robot", …), and counts ("142 pleases · 97 thank-yous · 3 all-caps outbursts"). Never quotes a prompt or names which words matched. Same input, same result, so it can be re-shared.

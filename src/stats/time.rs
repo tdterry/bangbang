@@ -210,7 +210,6 @@ mod tests {
             .iter()
             .map(|&(when, line)| Counted {
                 when: Some(when),
-                cwd: None,
                 commands: cmdparse::parse(line, Dialect::Posix, &Aliases::default()),
                 ..Default::default()
             })
@@ -278,7 +277,6 @@ mod tests {
     fn no_dated_commands_means_no_time_stats() {
         let c = vec![Counted {
             when: None,
-            cwd: None,
             commands: vec![],
             ..Default::default()
         }];

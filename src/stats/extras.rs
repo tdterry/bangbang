@@ -1,4 +1,4 @@
-//! The fun extras: one-liners and pipes, typos, rage repeats, failures, slow commands,
+//! The fun extras: pipes, typos, rage repeats, failures, slow commands,
 //! newcomers and abandoned tools, and editor wars.
 
 use std::collections::{HashMap, HashSet};
@@ -8,12 +8,9 @@ use serde::Serialize;
 
 use super::{Counted, Options, Ranked, category_of, percent, rank};
 use crate::cmdparse::{self, Dialect, SimpleCommand};
-use crate::redact::redact;
 
 #[derive(Debug, Default, Serialize)]
 pub struct Extras {
-    /// The longest single-line command, with secrets masked.
-    pub longest: Option<OneLiner>,
     pub pipes: Option<Pipes>,
     /// Programs typed rarely, one keystroke away from one you use a lot.
     pub typos: Vec<Typo>,
@@ -29,13 +26,6 @@ pub struct Extras {
     pub abandoned: Vec<Ranked>,
     /// Editors head to head; `percent` is of all editor runs.
     pub editors: Vec<Ranked>,
-}
-
-#[derive(Debug, Serialize)]
-pub struct OneLiner {
-    pub command: String,
-    pub length: usize,
-    pub pipes: usize,
 }
 
 #[derive(Debug, Serialize)]
@@ -101,8 +91,6 @@ pub(super) struct Prior {
 }
 
 const MAX_LISTED: usize = 5;
-/// Longer lines are pastes, not one-liners.
-const MAX_ONE_LINER: usize = 400;
 const RAGE_WINDOW: i64 = 60;
 const RAGE_MIN: usize = 3;
 /// Exit status of a command stopped with Ctrl-C, which isn't a failure.
@@ -189,8 +177,6 @@ pub(super) fn build(
     opts: &Options,
 ) -> Extras {
     Extras {
-        // The one place a whole command line is shown; `--private` hides it.
-        longest: longest(counted).filter(|_| !opts.private),
         pipes: pipes(counted),
         typos: typos(programs, opts),
         rage: rage(counted),
@@ -208,23 +194,6 @@ fn label(command: &SimpleCommand) -> String {
         Some(sub) => format!("{} {sub}", command.program),
         None => command.program.clone(),
     }
-}
-
-fn longest(counted: &[Counted]) -> Option<OneLiner> {
-    let line = counted
-        .iter()
-        .map(|c| c.raw.trim())
-        .filter(|raw| !raw.contains('\n') && raw.chars().count() <= MAX_ONE_LINER)
-        // The first of equally long lines wins, so the result doesn't depend on hash order.
-        .fold(None::<&str>, |best, raw| match best {
-            Some(b) if b.chars().count() >= raw.chars().count() => Some(b),
-            _ => Some(raw),
-        })?;
-    Some(OneLiner {
-        command: redact(line),
-        length: line.chars().count(),
-        pipes: pipeline(line).len() - 1,
-    })
 }
 
 /// Splits a command line at its pipes (`|`, not `||`), outside quotes.
@@ -574,7 +543,6 @@ mod tests {
             tz: jiff::tz::TimeZone::UTC,
             top: 10,
             home: None,
-            private: false,
             command_exists: exists,
         }
     }
