@@ -223,9 +223,10 @@ The key boundary: **`stats` knows nothing about rendering, and `render` knows no
 - Golden tests: fixed fixture history → expected JSON.
 - Done: categories live in `assets/categories.toml` (with `prefixes` so tools like `kubecontrol` match `kube*`); `--private` shows only the last folder of each path. The redactor moved to M6, where the first card that shows raw command lines (longest one-liner) needs it.
 
-**M4 — Static rendering**
+**M4 — Static rendering** ✅ done 2026-12-10
 - ratatui card widgets, bar charts, heatmap, FIGlet banners, themes, color downsampling, `--ascii`, narrow-terminal layout.
 - Golden snapshot tests of rendered cards at fixed width with color disabled.
+- Done: each card is a pure function (report, width, progress 0→1) → styled lines, framed and drawn into a ratatui `Buffer`; one pass downsamples 24-bit theme colors to 256/16/none; static output writes the buffer as ANSI text. Overlong lines wrap; the full banner fits 80 columns. M5 animates by stepping `progress`.
 
 **M5 — Animation**
 - Event loop and deck, `tachyonfx` transitions, easing, count-up, growing bars, typewriter, gradient sweep, transitions, confetti.

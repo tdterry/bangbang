@@ -4,7 +4,7 @@ use std::path::{Path, PathBuf};
 use std::process::Command;
 
 use bangbang::aliases::Aliases;
-use bangbang::render::{ColorLevel, Painter, text};
+use bangbang::render::{ColorLevel, ThemeName, text};
 use bangbang::sources::{self, History, Shell};
 use bangbang::stats::{self, Options, Report};
 use jiff::tz::TimeZone;
@@ -69,12 +69,20 @@ const ALL_FORMATS: &[&str] = &[
     "nushell/history.txt",
 ];
 
-fn plain_text(report: &Report, columns: usize) -> String {
+fn plain_text(report: &Report, columns: u16) -> String {
+    render_text(report, columns, false)
+}
+
+fn render_text(report: &Report, columns: u16, ascii: bool) -> String {
     text::render(
         report,
-        &Painter::new(ColorLevel::None),
-        &TimeZone::UTC,
-        columns,
+        &text::Options {
+            level: ColorLevel::None,
+            ascii,
+            theme: ThemeName::Neon,
+            columns,
+            tz: &TimeZone::UTC,
+        },
     )
 }
 
@@ -207,4 +215,60 @@ fn cli_reads_every_format_and_counts_shared_commands_once() {
         ]
     );
     assert_eq!(json["data_quality"]["duplicates"], 1);
+}
+
+#[test]
+fn ascii_output_is_pure_ascii() {
+    let report = report(&[("zsh_history", Shell::Zsh)], 5);
+    let text = render_text(&report, 80, true);
+    let odd: String = text.chars().filter(|c| !c.is_ascii()).collect();
+    assert!(odd.is_empty(), "non-ASCII characters: {odd:?}");
+    insta::assert_snapshot!("ascii_text", text);
+}
+
+#[test]
+fn color_levels_and_themes_change_only_the_escape_codes() {
+    let report = report(&[("zsh_history", Shell::Zsh)], 5);
+    let render = |level, theme| {
+        text::render(
+            &report,
+            &text::Options {
+                level,
+                ascii: false,
+                theme,
+                columns: 80,
+                tz: &TimeZone::UTC,
+            },
+        )
+    };
+    let plain = render(ColorLevel::None, ThemeName::Neon);
+    let truecolor = render(ColorLevel::TrueColor, ThemeName::Neon);
+    let ansi256 = render(ColorLevel::Ansi256, ThemeName::Neon);
+    let basic = render(ColorLevel::Basic, ThemeName::Sunset);
+
+    assert!(!plain.contains('\x1b'));
+    assert!(truecolor.contains("38;2;"));
+    assert!(ansi256.contains("38;5;") && !ansi256.contains("38;2;"));
+    assert!(!basic.contains("38;5;") && !basic.contains("38;2;") && basic.contains('\x1b'));
+
+    // Removing the escape codes leaves exactly the plain text.
+    let strip = |s: &str| {
+        let mut out = String::new();
+        let mut chars = s.chars();
+        while let Some(c) = chars.next() {
+            if c == '\x1b' {
+                for c in chars.by_ref() {
+                    if c == 'm' {
+                        break;
+                    }
+                }
+            } else {
+                out.push(c);
+            }
+        }
+        out
+    };
+    for styled in [&truecolor, &ansi256, &basic] {
+        assert_eq!(strip(styled), plain);
+    }
 }

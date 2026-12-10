@@ -19,8 +19,10 @@ cargo run --release -- --json        # raw stats
 | `--no-aliases` | Count aliases as typed |
 | `--top N` | Entries per top list (default 10) |
 | `--private` | Show only the last folder of each directory (`…/app`); folders with the same name are counted together |
+| `--theme NAME` | Color theme: `neon` (default), `sunset`, `ocean`, `mono` |
+| `--ascii` | Plain ASCII instead of box-drawing and block characters, for old consoles and fonts |
 | `--json` | Print stats as JSON |
-| `--no-color` | No colors (`NO_COLOR` works too) |
+| `--no-color` | No colors (`NO_COLOR` works too). Otherwise colors fit the terminal: 24-bit, 256, or 16 |
 
 ## Supported history
 
