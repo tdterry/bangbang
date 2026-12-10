@@ -6,7 +6,6 @@ authors = ["Travis Terry"]
 description = "Your year in the shell, re-run: an animated recap of your shell history"
 license = "MIT OR Apache-2.0"
 repository = "https://github.com/tdterry/bangbang"
-homepage = "https://github.com/tdterry/bangbang"
 readme = "README.md"
 keywords = ["shell", "history", "cli", "tui", "year-in-review"]
 categories = ["command-line-utilities"]
