@@ -138,7 +138,7 @@ A small embedded table (`assets/categories.toml`, embedded with `include_str!`) 
 
 ## 6. Presentation and animation
 
-**Flow**: alt-screen slideshow. One card per screen. `→`/`space`/`enter` = next, `←` = back, `q`/`esc` = quit. `--no-animation` shows each card finished. Autoplay is on by default (`--autoplay SECONDS` sets the wait, `--no-autoplay` starts it off); moving by hand turns it off and `a` turns it back on.
+**Flow**: alt-screen slideshow. One card per screen. `→`/`space`/`enter` = next, `←` = back, `q`/`esc` = quit. `--no-animation` shows each card finished. Autoplay is off by default; `a` or `--autoplay [SECONDS]` turns it on, and moving by hand turns it off.
 
 **Animation primitives** (one event loop: poll `crossterm` input with a ~33ms timeout, then redraw, for ~30 fps; each card holds a `progress: f32` from 0→1 with easing; `tachyonfx` effects take the frame delta):
 - **Count-up numbers** — big FIGlet digits roll from 0 to the final value with ease-out.
