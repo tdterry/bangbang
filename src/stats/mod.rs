@@ -16,10 +16,12 @@ use crate::cmdparse::{self, SimpleCommand};
 use crate::sources::{History, Shell, display_path};
 
 mod dirs;
+mod extras;
 mod personality;
 mod time;
 
 pub use dirs::Directories;
+pub use extras::{Extras, Failures, Newcomer, OneLiner, Pipes, Rage, Slow, Typo};
 pub use personality::{Personality, category_of};
 pub use time::{BusiestDay, Rhythm, Streak, TimeStats};
 
@@ -33,6 +35,9 @@ pub struct Options {
     pub home: Option<PathBuf>,
     /// Show only the last part of each directory path.
     pub private: bool,
+    /// Whether a program is installed, so it isn't mistaken for a typo. `None` skips the
+    /// check, which keeps tests independent of the machine.
+    pub command_exists: Option<fn(&str) -> bool>,
 }
 
 #[derive(Debug, Serialize)]
@@ -50,6 +55,7 @@ pub struct Report {
     pub directories: Directories,
     /// `None` when none of your programs fit a category.
     pub personality: Option<Personality>,
+    pub extras: Extras,
     pub data_quality: DataQuality,
 }
 
@@ -97,10 +103,16 @@ pub struct DataQuality {
 }
 
 /// A command line that counts toward the report, parsed once and shared by every card.
+#[derive(Default)]
 struct Counted<'a> {
+    raw: &'a str,
     /// Local date and time, only when the entry has its own timestamp. Inferred times are too
     /// rough for time-of-day stats.
     when: Option<DateTime>,
+    /// The entry's own timestamp, like `when`.
+    at: Option<Timestamp>,
+    duration: Option<jiff::SignedDuration>,
+    exit: Option<i32>,
     cwd: Option<&'a str>,
     commands: Vec<SimpleCommand>,
 }
@@ -113,6 +125,17 @@ pub fn build(histories: &[History], aliases: &Aliases, opts: &Options) -> Report
     let mut first_command: Option<Timestamp> = None;
     let mut last_command: Option<Timestamp> = None;
     let mut sources = Vec::new();
+    let mut prior = extras::Prior::default();
+    // Programs in an older entry, for newcomers and abandoned tools.
+    let mut note_prior = |raw: &str, year: Option<i16>, dialect| {
+        prior.entries += 1;
+        for command in cmdparse::parse(raw, dialect, aliases) {
+            if year == Some(opts.year - 1) {
+                *prior.last_year.entry(command.program.clone()).or_default() += 1;
+            }
+            prior.programs.insert(command.program);
+        }
+    };
 
     for history in histories {
         let has_timestamps = history.has_timestamps();
@@ -133,6 +156,9 @@ pub fn build(histories: &[History], aliases: &Aliases, opts: &Options) -> Report
                     let local = time.to_zoned_datetime(opts.tz.clone()).datetime();
                     if local.year() != opts.year {
                         quality.other_years += 1;
+                        if local.year() < opts.year {
+                            note_prior(&entry.raw, Some(local.year()), dialect);
+                        }
                         continue;
                     }
                     if entry.time_inferred {
@@ -146,13 +172,18 @@ pub fn build(histories: &[History], aliases: &Aliases, opts: &Options) -> Report
                 }
                 None if has_timestamps || written_before_year => {
                     quality.undated_skipped += 1;
+                    note_prior(&entry.raw, None, dialect);
                     continue;
                 }
                 None => quality.undated_included += 1,
             }
             from_source += 1;
             counted.push(Counted {
+                raw: &entry.raw,
                 when,
+                at: when.and(entry.time),
+                duration: entry.duration,
+                exit: entry.exit_code,
                 cwd: entry.cwd.as_deref(),
                 commands: cmdparse::parse(&entry.raw, dialect, aliases),
             });
@@ -190,6 +221,7 @@ pub fn build(histories: &[History], aliases: &Aliases, opts: &Options) -> Report
     );
     let distinct_programs = programs.len();
     let personality = personality::build(&programs);
+    let extras = extras::build(&counted, &programs, &prior, opts);
     let top_programs = rank(
         programs
             .into_iter()
@@ -213,6 +245,7 @@ pub fn build(histories: &[History], aliases: &Aliases, opts: &Options) -> Report
         time: time::build(&counted),
         directories: dirs::build(&counted, opts),
         personality,
+        extras,
         data_quality: quality,
     }
 }
@@ -260,6 +293,7 @@ mod tests {
             top: 10,
             home: None,
             private: false,
+            command_exists: None,
         }
     }
 

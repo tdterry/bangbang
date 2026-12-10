@@ -15,6 +15,7 @@ use unicode_width::UnicodeWidthStr;
 use super::theme::{Glyphs, Theme, color};
 use crate::stats::Report;
 
+mod extras;
 mod rankings;
 mod summary;
 mod time;
@@ -69,7 +70,11 @@ pub enum Card {
     WhenYouType,
     YourYear,
     BigDays,
+    Habits,
     Directories,
+    OneLiners,
+    Oops,
+    NewThisYear,
     Personality,
     Outro,
     Notes,
@@ -88,9 +93,24 @@ pub fn deck(report: &Report) -> Vec<Card> {
         if report.time.is_some() {
             deck.extend([Card::WhenYouType, Card::YourYear, Card::BigDays]);
         }
+        if extras::has_habits(report) {
+            deck.push(Card::Habits);
+        }
         let dirs = &report.directories;
         if !dirs.worked_in.is_empty() || !dirs.cd_targets.is_empty() {
             deck.push(Card::Directories);
+        }
+        for (card, has) in [
+            (
+                Card::OneLiners,
+                extras::has_one_liners as fn(&Report) -> bool,
+            ),
+            (Card::Oops, extras::has_oops),
+            (Card::NewThisYear, extras::has_new_this_year),
+        ] {
+            if has(report) {
+                deck.push(card);
+            }
         }
         if report.personality.is_some() {
             deck.push(Card::Personality);
@@ -113,6 +133,10 @@ impl Card {
             Card::WhenYouType => "When you type".into(),
             Card::YourYear => "Your year".into(),
             Card::BigDays => "Big days".into(),
+            Card::Habits => "Habits".into(),
+            Card::OneLiners => "Pipes & one-liners".into(),
+            Card::Oops => "Oops".into(),
+            Card::NewThisYear => "New this year".into(),
             Card::Directories if report.directories.worked_in.is_empty() => "Where you cd'd".into(),
             Card::Directories => "Where you worked".into(),
             Card::Personality => "Your shell personality".into(),
@@ -131,6 +155,10 @@ impl Card {
             Card::WhenYouType => time::when_you_type(report, width, ctx),
             Card::YourYear => time::your_year(report, width, ctx),
             Card::BigDays => time::big_days(report, width, ctx),
+            Card::Habits => extras::habits(report, width, ctx),
+            Card::OneLiners => extras::one_liners(report, width, ctx),
+            Card::Oops => extras::oops(report, width, ctx),
+            Card::NewThisYear => extras::new_this_year(report, width, ctx),
             Card::Directories => rankings::directories(report, width, ctx),
             Card::Personality => summary::personality(report, width, ctx),
             Card::Outro => summary::outro(report, width, ctx),

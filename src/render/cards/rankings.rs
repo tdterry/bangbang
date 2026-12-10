@@ -15,7 +15,7 @@ const PATH_WIDTH: usize = 32;
 
 /// How a ranking's names are shown.
 #[derive(Clone, Copy, PartialEq, Eq)]
-enum Names {
+pub(super) enum Names {
     Programs,
     /// `git status`: percentages are of the program (`57% of git`).
     Subcommands,
@@ -24,7 +24,12 @@ enum Names {
 }
 
 /// A ranked list with bars scaled to the top entry.
-fn ranking(items: &[Ranked], width: usize, names: Names, ctx: &Ctx) -> Vec<Line<'static>> {
+pub(super) fn ranking(
+    items: &[Ranked],
+    width: usize,
+    names: Names,
+    ctx: &Ctx,
+) -> Vec<Line<'static>> {
     let Some(max) = items.iter().map(|r| r.count).max() else {
         return Vec::new();
     };

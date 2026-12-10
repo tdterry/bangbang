@@ -1,6 +1,8 @@
 # bangbang `!!`
 
-Your year in the shell, re-run. `bangbang` reads your shell history and recaps your year: top commands and subcommands, a weekday × hour heatmap, your busiest day and longest streak, where you worked, and your shell personality. Everything stays on your machine.
+Your year in the shell, re-run. `bangbang` reads your shell history and recaps your year: top commands and subcommands, a weekday × hour heatmap, your busiest day and longest streak, where you worked, your typos and longest one-liner, the tools you picked up and left behind, and your shell personality.
+
+Everything stays on your machine: no network calls, no telemetry. The one place a whole command line is shown (your longest one-liner) masks tokens, passwords, and other secrets first, and `--private` hides it.
 
 ```sh
 cargo run --release                  # recap this year as a slideshow
