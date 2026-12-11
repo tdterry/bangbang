@@ -68,7 +68,7 @@ pub(super) fn personality(report: &Report, width: usize, ctx: &Ctx) -> Vec<Line<
         Line::styled("Your shell personality is", ctx.dim()),
         Line::default(),
     ];
-    match banner::figlet(&p.title, width) {
+    match banner::figlet_wrapped(&p.title, width) {
         Some(art) => lines.extend(
             art.iter()
                 .map(|row| Line::from(gradient(row, &ctx.theme.title, true))),
