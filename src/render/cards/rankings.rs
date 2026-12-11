@@ -3,7 +3,7 @@
 use ratatui::style::Modifier;
 use ratatui::text::{Line, Span};
 
-use super::{Ctx, bar, truncate};
+use super::{Ctx, bar, plural_s, truncate};
 use crate::render::banner::{figlet, gradient};
 use crate::render::theme::along;
 use crate::render::thousands;
@@ -184,7 +184,7 @@ pub(super) fn number_one(report: &ShellReport, width: usize, ctx: &Ctx) -> Vec<L
                 thousands(ctx.tween(top.count)),
                 ctx.strong(ctx.theme.accent),
             ),
-            Span::styled(" runs", ctx.text()),
+            Span::styled(format!(" run{}", plural_s(top.count)), ctx.text()),
         ],
         vec![
             Span::styled(

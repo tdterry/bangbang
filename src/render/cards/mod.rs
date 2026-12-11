@@ -267,6 +267,11 @@ impl Card {
     }
 }
 
+/// `"s"` unless `n` is 1, for nouns that take one: `format!("{n} command{}", plural_s(n))`.
+pub(super) fn plural_s(n: usize) -> &'static str {
+    if n == 1 { "" } else { "s" }
+}
+
 /// Wraps a styled line at spaces so no piece is wider than `width`; words longer than the
 /// whole width are cut. Lines that already fit come back unchanged.
 pub(crate) fn fit(line: Line<'static>, width: usize) -> Vec<Line<'static>> {

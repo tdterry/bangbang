@@ -4,7 +4,7 @@ use ratatui::style::Style;
 use ratatui::text::{Line, Span};
 
 use super::rankings::{Names, ranking};
-use super::{Ctx, truncate, wrap};
+use super::{Ctx, plural_s, truncate, wrap};
 use crate::render::banner::gradient;
 use crate::render::theme::along;
 use crate::render::thousands;
@@ -144,7 +144,10 @@ pub(super) fn pipes(report: &ShellReport, width: usize, ctx: &Ctx) -> Vec<Line<'
             thousands(ctx.tween(pipes.pipelines)),
             ctx.strong(ctx.theme.accent),
         ),
-        Span::styled(" commands with a pipe", ctx.text()),
+        Span::styled(
+            format!(" command{} with a pipe", plural_s(pipes.pipelines)),
+            ctx.text(),
+        ),
         Span::styled(ctx.glyphs.separator.to_string(), ctx.dim()),
         Span::styled("up to ", ctx.text()),
         Span::styled(pipes.most.to_string(), ctx.strong(ctx.theme.cool)),
@@ -230,7 +233,11 @@ pub(super) fn oops(report: &ShellReport, _width: usize, ctx: &Ctx) -> Vec<Line<'
                 ctx.strong(ctx.theme.accent),
             ),
             Span::styled(
-                format!(" of {} commands failed.", thousands(failures.known)),
+                format!(
+                    " of {} command{} failed.",
+                    thousands(failures.known),
+                    plural_s(failures.known)
+                ),
                 ctx.text(),
             ),
         ]));
@@ -271,7 +278,11 @@ pub(super) fn new_this_year(report: &ShellReport, width: usize, ctx: &Ctx) -> Ve
                     ctx.bold(),
                 ),
                 Span::styled(
-                    format!("{} runs", thousands(ctx.tween(new.count))),
+                    format!(
+                        "{} run{}",
+                        thousands(ctx.tween(new.count)),
+                        plural_s(new.count)
+                    ),
                     ctx.text(),
                 ),
             ];

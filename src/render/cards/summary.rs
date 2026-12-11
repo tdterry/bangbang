@@ -4,7 +4,7 @@ use jiff::tz::TimeZone;
 use ratatui::style::Modifier;
 use ratatui::text::{Line, Span};
 
-use super::{Ctx, truncate, wrap};
+use super::{Ctx, plural_s, truncate, wrap};
 use crate::agents::AgentReport;
 use crate::render::banner::{self, gradient};
 use crate::render::{compact, dollars, thousands};
@@ -32,7 +32,7 @@ pub(super) fn intro(report: &Report, width: usize, ctx: &Ctx) -> Vec<Line<'stati
             (
                 s.shell.name().to_string(),
                 s.path.clone(),
-                format!("{} commands", thousands(s.commands)),
+                format!("{} command{}", thousands(s.commands), plural_s(s.commands)),
             )
         }));
     }
@@ -66,14 +66,13 @@ pub(super) fn intro(report: &Report, width: usize, ctx: &Ctx) -> Vec<Line<'stati
 /// Sessions and prompts; tokens and what they'd cost.
 fn agent_totals(agents: &AgentReport, ctx: &Ctx) -> Vec<Line<'static>> {
     let separator = || Span::styled(ctx.glyphs.separator.to_string(), ctx.dim());
-    let plural = |n: usize| if n == 1 { "" } else { "s" };
     let mut first = vec![
         Span::styled(
             thousands(ctx.tween(agents.sessions)),
             ctx.strong(ctx.theme.accent2),
         ),
         Span::styled(
-            format!(" coding-agent session{}", plural(agents.sessions)),
+            format!(" coding-agent session{}", plural_s(agents.sessions)),
             ctx.text(),
         ),
     ];
@@ -85,7 +84,7 @@ fn agent_totals(agents: &AgentReport, ctx: &Ctx) -> Vec<Line<'static>> {
                 ctx.strong(ctx.theme.accent2),
             ),
             Span::styled(
-                format!(" prompt{}", plural(agents.prompts.prompts)),
+                format!(" prompt{}", plural_s(agents.prompts.prompts)),
                 ctx.text(),
             ),
         ]);
@@ -120,13 +119,22 @@ fn shell_totals(report: &ShellReport, ctx: &Ctx) -> Vec<Line<'static>> {
             thousands(ctx.tween(report.totals.commands)),
             ctx.strong(ctx.theme.accent),
         ),
-        Span::styled(" commands", ctx.text()),
+        Span::styled(
+            format!(" command{}", plural_s(report.totals.commands)),
+            ctx.text(),
+        ),
         Span::styled(ctx.glyphs.separator.to_string(), ctx.dim()),
         Span::styled(
             thousands(ctx.tween(report.totals.distinct_programs)),
             ctx.strong(ctx.theme.cool),
         ),
-        Span::styled(" different programs", ctx.text()),
+        Span::styled(
+            format!(
+                " different program{}",
+                plural_s(report.totals.distinct_programs)
+            ),
+            ctx.text(),
+        ),
     ])];
     if let (Some(first), Some(last)) = (report.first_command, report.last_command) {
         let day = |t: jiff::Timestamp| {
@@ -253,9 +261,10 @@ fn shell_rows(report: &ShellReport) -> Vec<(&'static str, String)> {
     let mut rows: Vec<(&str, String)> = vec![(
         "Commands",
         format!(
-            "{} ({} programs)",
+            "{} ({} program{})",
             thousands(report.totals.commands),
-            thousands(report.totals.distinct_programs)
+            thousands(report.totals.distinct_programs),
+            plural_s(report.totals.distinct_programs)
         ),
     )];
     if let Some(top) = report.top_programs.first() {

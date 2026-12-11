@@ -3,7 +3,7 @@
 use ratatui::style::Style;
 use ratatui::text::{Line, Span};
 
-use super::{Ctx, hour_label};
+use super::{Ctx, hour_label, plural_s};
 use crate::render::banner::{figlet, gradient};
 use crate::render::theme::along;
 use crate::render::thousands;
@@ -166,7 +166,11 @@ pub(super) fn your_year(report: &ShellReport, width: usize, ctx: &Ctx) -> Vec<Li
         Span::styled("Peak month: ", ctx.text()),
         Span::styled(MONTH_NAMES[peak], ctx.strong(ctx.theme.accent)),
         Span::styled(
-            format!(", {} commands.", thousands(ctx.tween(time.by_month[peak]))),
+            format!(
+                ", {} command{}.",
+                thousands(ctx.tween(time.by_month[peak])),
+                plural_s(time.by_month[peak])
+            ),
             ctx.text(),
         ),
     ]));
@@ -207,7 +211,10 @@ pub(super) fn big_days(report: &ShellReport, width: usize, ctx: &Ctx) -> Vec<Lin
             thousands(ctx.tween(busiest.commands)),
             ctx.strong(ctx.theme.accent),
         ),
-        Span::styled(" commands", ctx.text()),
+        Span::styled(
+            format!(" command{}", plural_s(busiest.commands)),
+            ctx.text(),
+        ),
         Span::styled(
             if programs.is_empty() {
                 String::new()
@@ -267,7 +274,14 @@ pub(super) fn big_days(report: &ShellReport, width: usize, ctx: &Ctx) -> Vec<Lin
             thousands(ctx.tween(time.active_days)),
             ctx.strong(ctx.theme.accent),
         ),
-        Span::styled(" different days.", ctx.text()),
+        Span::styled(
+            if time.active_days == 1 {
+                " day."
+            } else {
+                " different days."
+            },
+            ctx.text(),
+        ),
     ]));
     lines
 }
