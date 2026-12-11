@@ -2,6 +2,8 @@
 
 Your year in the shell, re-run. `bangbang` reads your shell history and recaps your year: top commands and subcommands, a weekday × hour heatmap, your busiest day and longest streak, your pipes and typos, the tools you picked up and left behind, and your shell personality.
 
+![bangbang playing its recap as a slideshow, from the BANGBANG banner through top commands, a weekday × hour heatmap, and habits to the closing summary](docs/demo.gif)
+
 Everything stays on your machine: no network calls, no telemetry. The recap is meant to be shared: it shows counts and program names, never whole command lines or file paths.
 
 ## Install
