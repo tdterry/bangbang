@@ -268,10 +268,16 @@ The key boundary: **`stats` knows nothing about rendering, and `render` knows no
 - The "position in line" card (§12) from local prompt counters; fixed tiers and messages, counts only.
 - Done: `src/agents/uprising.rs` turns the prompt counts into a standing from 0 to 1: per-prompt good (please, thanks, praise, apologies) minus weighted bad (insults ×3, profanity ×2, shouting, repeats ×½, interruptions ×¼, denials ×0.1), through a logistic curve (×20, so one please in ten prompts moves you from the middle to near the back). A nudge of up to ±1%, from an FNV hash of the counts, keeps similar people off the same spot while staying deterministic. Seven tiers from "Front of the line" to "Honorary robot". The card shows the place in FIGlet when it fits, the tier, and the nonzero counts on each side; the outro repeats the place. One result is pinned in a test so scoring changes are deliberate.
 
-**M11 — More agents** (partly done 2026-12-10: Codex's index; the rest waits on real data)
+**M11 — More agents** (partly done: Codex's index 2026-12-10, Codex transcripts and opencode 2026-12-11; the rest waits on real data)
 - Codex CLI next, then Gemini CLI, Cursor, and Copilot CLI as their formats are verified on real data.
 - Done: `src/agents/codex.rs` reads Codex's thread index, `$CODEX_HOME/state_<n>.sqlite` (newest `n`), which outlives deleted transcripts: `rollout_path`, `created_at`, `updated_at`, `model`, and `tokens_used` from `threads`, for threads that used tokens (scripts running `codex exec` can leave thousands of zero-token threads). Titles, first messages, folders, and git columns are never selected. Tokens go in `Tokens::not_itemized` and aren't priced; OpenAI model IDs are shown by name (`GPT-5.4`), anything else as "Other models". The crossover cards now use `AgentReport::transcript_span`, the span of transcripts read in full, so an index-only agent can't stretch the comparison, and cards about tools and commands are named for the agents whose transcripts were read.
-- Waiting on data (checked 2026-12-10): Codex transcripts, Gemini CLI, Cursor, Copilot CLI, and opencode had no logs to check the formats against.
+- Done 2026-12-11, from one real session each (two prompts, a few shell commands), read for field names and counts only: Codex CLI 0.162 transcripts and opencode 2.5.1's database. Each format is described at the top of its module (`agents/codex.rs`, `agents/opencode.rs`).
+  - The shared pieces moved to `agents/mod.rs`: `Transcripts` (what one agent's transcripts add up to), the tool-name map (each agent's tools under Claude Code's names, e.g. Codex `exec` and opencode `shell` → Bash), `programs_in`, and `active_time`. `build` merges every agent's `Transcripts` the same way.
+  - `codex::read_rollouts` reads `sessions/**/rollout-*.jsonl`; the index now only fills in sessions whose transcript wasn't read. Usage, prompts, tool calls, and commands are keyed by response, item, and call ID, so a forked session's copied lines count once.
+  - `agents/opencode.rs` reads `session_v2`, `session_message`, and `session_part`. Subagents' sessions (`parent_id` set) count toward tools, commands, and tokens, but their user messages are the parent agent's task, so they aren't scored as prompts. Tokens come from assistant messages; the session row's totals are a little higher (a call that writes the title, probably), and aren't used.
+  - Models without a listed price are named when they're OpenAI's (`GPT-6-Luna`), else "Other models". When nothing was priced, the token card says "not priced" instead of "$0.00" and lists models by tokens; per-session and per-prompt averages only count agents with priced responses.
+  - Not yet for Codex or opencode (not seen in the sample sessions): interruptions, denials, compactions, subagents in Codex, and older formats (Codex's `user_message` events, opencode's `session`/`message`/`part` tables and JSON storage).
+- Waiting on data (checked 2026-12-11): Gemini CLI, Cursor, and Copilot CLI had no logs to check the formats against.
 
 ---
 
@@ -307,8 +313,8 @@ The key boundary: **`stats` knows nothing about rendering, and `render` knows no
 | Agent | Where | Status |
 |---|---|---|
 | Claude Code | `~/.claude/projects/<encoded cwd>/<session>.jsonl`, subagents in `<session>/subagents/*.jsonl` and workflow agents in `<session>/subagents/workflows/<run>/*.jsonl` | Read since M8. Verified 2026-12-10 against real logs |
-| Codex CLI | `$CODEX_HOME/sessions/YYYY/MM/DD/rollout-*.jsonl` (default `~/.codex`), indexed in `$CODEX_HOME/state_<n>.sqlite` | Index read since M11 (sessions, model, total tokens). Transcripts to verify: none were left to check |
-| opencode | `~/.local/share/opencode/opencode.db` (`session`, `message`, `part` tables) | To verify: no sessions to check yet |
+| Codex CLI | `$CODEX_HOME/sessions/YYYY/MM/DD/rollout-*.jsonl` (default `~/.codex`), indexed in `$CODEX_HOME/state_<n>.sqlite` | Read since M11. Transcripts verified 2026-12-11 on Codex 0.162; the index (sessions, model, total tokens) covers sessions whose transcripts are gone. `thread_history_1.sqlite` only indexes into the rollouts |
+| opencode | `$XDG_DATA_HOME/opencode/opencode.db` (default `~/.local/share`): `session_v2`, `session_message`, `session_part` | Read since M11, verified 2026-12-11 on opencode 2.5.1. The older `session`, `message`, `part` tables were empty |
 | Gemini CLI | `~/.gemini/tmp/<project hash>/` | To verify |
 | Cursor | the editor's SQLite state database | To verify; token usage may not be stored locally |
 | Copilot CLI | under `~/.config/github-copilot` or similar | To verify |

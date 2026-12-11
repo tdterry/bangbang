@@ -47,11 +47,11 @@ When output isn't a terminal (piped, `--json`), bangbang never asks: it uses you
 
 ### Coding agents
 
-For Claude Code, bangbang reads the session transcripts (`~/.claude/projects`, including subagents') for:
+bangbang reads the logs of Claude Code (`~/.claude/projects`, including subagents' transcripts), Codex (`~/.codex/sessions`), and opencode (`~/.local/share/opencode/opencode.db`) for:
 
-- **Tokens and cost:** tokens by kind and model, and what they would cost at Anthropic's public API list prices. Subscriptions and discounts aren't taken into account. The prices are in [`assets/pricing.toml`](assets/pricing.toml), dated, and never fetched; to use your own, put entries in the same format in `~/.config/bangbang/pricing.toml`.
+- **Tokens and cost:** tokens by kind and model, and what they would cost at Anthropic's public API list prices. Subscriptions and discounts aren't taken into account. Only Claude models have prices listed, so tokens from other models (OpenAI's through Codex, or whatever opencode is set to use) are counted but not priced. The prices are in [`assets/pricing.toml`](assets/pricing.toml), dated, and never fetched; to use your own, put entries in the same format in `~/.config/bangbang/pricing.toml`.
 - **Time together:** sessions, hours (pauses over 15 minutes don't count), your longest session and busiest hour, the model you used most.
-- **The agent's toolbox:** tool calls by tool. Tools from integrations (MCP servers) are grouped as "MCP tools", and unfamiliar ones as "Other tools", so their names don't show.
+- **The agent's toolbox:** tool calls by tool, under Claude Code's names for each kind (Codex's `exec` and opencode's `shell` count as Bash). Tools from integrations (MCP servers) are grouped as "MCP tools", and unfamiliar ones as "Other tools", so their names don't show.
 - **The agent's top commands:** the programs and subcommands in the shell commands it ran, parsed like yours.
 - **You vs. your agent:** over the weeks its logs cover, the programs you both ran, who made more of the commits, and when each of you was working.
 - **Your prompts:** how many you typed, and how often the agent told you "You're absolutely right" or apologized.
@@ -59,7 +59,7 @@ For Claude Code, bangbang reads the session transcripts (`~/.claude/projects`, i
 
 Only numbers and program names come out of a transcript: never a prompt, a reply, a file, a command line, or which words matched.
 
-For Codex, bangbang reads its session index (`~/.codex/state_*.sqlite`): sessions, models, and tokens. Those tokens are counted but not priced, because Codex records one total per session and input, cached input, and output cost different amounts. Codex's transcripts aren't read yet, so it adds nothing to the toolbox, command, or you-vs.-your-agent cards. Sessions that used no tokens aren't counted; scripts running `codex exec` can leave thousands of them.
+When Codex's transcripts are gone, bangbang falls back to its session index (`~/.codex/state_*.sqlite`): sessions, models, and one token total per session, which is counted but not broken down by kind. Sessions there that used no tokens aren't counted; scripts running `codex exec` can leave thousands of them. In opencode, prompts in a subagent's session come from the agent that started it, so they don't count as yours. Interruptions, turned-down tool calls, and compactions are only counted for Claude Code so far.
 
 Claude Code deletes transcripts after 30 days unless told otherwise, so a year-end recap only sees the last month. To keep a whole year, add `"cleanupPeriodDays": 400` to `~/.claude/settings.json`.
 

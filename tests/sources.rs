@@ -191,6 +191,41 @@ fn saved_choices_are_used() {
 }
 
 #[test]
+fn codex_transcripts_are_read() {
+    let home = Home::new();
+    let fixture = concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/tests/fixtures/codex/rollout-2026-06-01T10-00-00-0b1e4c2a.jsonl"
+    );
+    home.write(
+        ".codex/sessions/2026/06/01/rollout-a.jsonl",
+        &fs::read_to_string(fixture).unwrap(),
+    );
+    home.save_choices(&[(home.key("codex", ".codex/sessions"), true)]);
+    let json = home.json(&["--only", "agents"]);
+    let a = &json["agents"];
+    assert_eq!(a["sources"][0]["agent"], "codex", "{json:#}");
+    assert_eq!(a["sessions"], 1);
+    assert_eq!(a["prompts"]["prompts"], 3);
+    assert_eq!(a["shell_commands"], 2);
+    assert_eq!(a["models"][0]["name"], "GPT-6-Luna");
+    let text = json.to_string();
+    for private in ["recent commits", "home/me", "main.rs", "Listing"] {
+        assert!(!text.contains(private), "{private} in {text}");
+    }
+
+    // No model here has a listed price, so there are no dollars to show.
+    let output = home.run(&["--only", "agents", "--static"]);
+    let text = String::from_utf8_lossy(&output.stdout);
+    assert!(text.contains("3.6K tokens · not priced"), "{text}");
+    assert!(text.contains("CODEX'S TOOLBOX"), "{text}");
+    assert!(
+        !text.contains("$0") && !text.contains("list prices"),
+        "{text}"
+    );
+}
+
+#[test]
 fn explains_what_isnt_selected() {
     let home = Home::new();
     home.save_choices(&[(home.key("zsh", ".zsh_history"), false)]);

@@ -23,92 +23,14 @@ use serde::de::{self, IgnoredAny, MapAccess, SeqAccess, Visitor};
 use serde::{Deserialize, Deserializer};
 
 use super::prompts::{self, PromptCounts};
-use super::{AgentSaid, SessionFile, Usage};
-use crate::aliases::Aliases;
-use crate::cmdparse::{self, Dialect};
-
-/// Pauses longer than this between lines in a session don't count as time with the agent.
-const IDLE: SignedDuration = SignedDuration::from_mins(15);
-
-/// Tool names shown as they are; anything else is `MCP tools` or `Other tools`, so the
-/// names of private integrations never reach the report.
-const TOOLS: &[(&str, &str)] = &[
-    ("Bash", "Bash"),
-    ("Read", "Read"),
-    ("Edit", "Edit"),
-    ("MultiEdit", "Edit"),
-    ("Write", "Write"),
-    ("NotebookEdit", "Edit"),
-    ("Grep", "Grep"),
-    ("Glob", "Glob"),
-    ("LS", "LS"),
-    ("WebFetch", "WebFetch"),
-    ("WebSearch", "WebSearch"),
-    ("web_search", "WebSearch"),
-    ("web_fetch", "WebFetch"),
-    ("Agent", "Agent"),
-    ("Task", "Agent"),
-    ("TodoWrite", "TodoWrite"),
-    ("Skill", "Skill"),
-    ("ToolSearch", "ToolSearch"),
-    ("AskUserQuestion", "AskUserQuestion"),
-    ("SendMessage", "SendMessage"),
-    ("Monitor", "Monitor"),
-    ("Workflow", "Workflow"),
-    ("BashOutput", "BashOutput"),
-    ("KillShell", "KillShell"),
-    ("TaskStop", "TaskStop"),
-    ("EnterPlanMode", "PlanMode"),
-    ("ExitPlanMode", "PlanMode"),
-];
-
-/// The name a tool call is counted under.
-pub fn tool_category(name: &str) -> &'static str {
-    if name.starts_with("mcp__") {
-        return "MCP tools";
-    }
-    TOOLS
-        .iter()
-        .find(|(tool, _)| *tool == name)
-        .map_or("Other tools", |(_, shown)| shown)
-}
-
-/// What a set of Claude Code transcripts adds up to over a span of time.
-#[derive(Debug, Default)]
-pub struct ClaudeStats {
-    /// Sessions with activity in the span.
-    pub sessions: usize,
-    /// Subagent transcripts with activity in the span.
-    pub subagents: usize,
-    /// The first and last activity in the span.
-    pub first: Option<Timestamp>,
-    pub last: Option<Timestamp>,
-    /// The earliest activity in any transcript read, in or before the span.
-    pub earliest: Option<Timestamp>,
-    /// One entry per API response, however many lines repeat it.
-    pub usage: Vec<Usage>,
-    pub prompts: PromptCounts,
-    /// Time in sessions, not counting pauses longer than [`IDLE`].
-    pub active: SignedDuration,
-    /// The session with the most active time, and when it started.
-    pub longest: Option<(SignedDuration, Timestamp)>,
-    /// Tool calls by [`tool_category`].
-    pub tools: HashMap<&'static str, usize>,
-    /// Shell commands the agent ran (Bash tool calls), and the programs in them.
-    pub shell_commands: usize,
-    pub programs: HashMap<String, usize>,
-    pub subcommands: HashMap<(String, String), usize>,
-    /// Times a session's context was compacted.
-    pub compactions: usize,
-    /// What the agent said to you, counted.
-    pub said: AgentSaid,
-    /// Lines that weren't JSON or didn't have the expected shape.
-    pub skipped_lines: usize,
-}
+use super::{
+    AgentSaid, IDLE, Programs, SHELL_TOOL, SessionFile, Transcripts, Usage, programs_in,
+    tool_category,
+};
 
 /// Reads the given sessions (and their subagents' transcripts) for activity in
 /// `start..end`. Files last written before `start` are skipped unread.
-pub fn read(sessions: &[SessionFile], start: Timestamp, end: Timestamp) -> ClaudeStats {
+pub fn read(sessions: &[SessionFile], start: Timestamp, end: Timestamp) -> Transcripts {
     let mut jobs: Vec<(PathBuf, bool)> = Vec::new();
     for session in sessions {
         if session.modified.is_some_and(|m| m < start) {
@@ -191,7 +113,7 @@ struct Marks {
 struct ToolUse {
     tool: &'static str,
     /// For shell commands: each program and its subcommand.
-    programs: Vec<(String, Option<String>)>,
+    programs: Programs,
 }
 
 fn read_file(path: &Path, main: bool, start: Timestamp, end: Timestamp) -> FileStats {
@@ -207,7 +129,6 @@ fn read_file(path: &Path, main: bool, start: Timestamp, end: Timestamp) -> FileS
     let mut previous_prompt: Option<u64> = None;
     let mut previous_activity: Option<Timestamp> = None;
     let mut line_number = 0u64;
-    let no_aliases = Aliases::default();
     loop {
         buf.clear();
         match reader.read_until(b'\n', &mut buf) {
@@ -259,13 +180,8 @@ fn read_file(path: &Path, main: bool, start: Timestamp, end: Timestamp) -> FileS
                 let content = line.message.as_ref().and_then(|m| m.content.as_ref());
                 for call in content.map(|c| c.tool_uses.as_slice()).unwrap_or_default() {
                     let tool = tool_category(&call.name);
-                    let programs = match (&call.command, tool) {
-                        (Some(command), "Bash") => {
-                            cmdparse::parse(command, Dialect::Posix, &no_aliases)
-                                .into_iter()
-                                .map(|c| (c.program, c.subcommand))
-                                .collect()
-                        }
+                    let programs = match &call.command {
+                        Some(command) if tool == SHELL_TOOL => programs_in(command),
                         _ => Vec::new(),
                     };
                     let key = call
@@ -351,8 +267,8 @@ fn read_file(path: &Path, main: bool, start: Timestamp, end: Timestamp) -> FileS
     stats
 }
 
-fn merge(files: Vec<FileStats>) -> ClaudeStats {
-    let mut out = ClaudeStats::default();
+fn merge(files: Vec<FileStats>) -> Transcripts {
+    let mut out = Transcripts::default();
     let mut usage: HashMap<u64, Usage> = HashMap::new();
     let mut marks: HashMap<u64, Marks> = HashMap::new();
     let mut tool_uses: HashMap<u64, ToolUse> = HashMap::new();
@@ -361,16 +277,12 @@ fn merge(files: Vec<FileStats>) -> ClaudeStats {
         out.earliest = min(out.earliest, file.earliest);
         if let Some(first) = file.first {
             if file.main {
-                out.sessions += 1;
-                out.active += file.active;
-                if out.longest.is_none_or(|(longest, _)| file.active > longest) {
-                    out.longest = Some((file.active, first));
-                }
+                out.add_session(first, file.last.unwrap_or(first), file.active);
             } else {
                 out.subagents += 1;
+                out.first = min(out.first, file.first);
+                out.last = max(out.last, file.last);
             }
-            out.first = min(out.first, file.first);
-            out.last = max(out.last, file.last);
         }
         for (key, u) in file.usage {
             match usage.entry(key) {
@@ -396,16 +308,8 @@ fn merge(files: Vec<FileStats>) -> ClaudeStats {
         out.said.add(&m.said);
     }
     for call in tool_uses.into_values() {
-        *out.tools.entry(call.tool).or_default() += 1;
-        if call.tool == "Bash" {
-            out.shell_commands += 1;
-        }
-        for (program, subcommand) in call.programs {
-            if let Some(sub) = subcommand {
-                *out.subcommands.entry((program.clone(), sub)).or_default() += 1;
-            }
-            *out.programs.entry(program).or_default() += 1;
-        }
+        out.add_tool_call(call.tool);
+        out.add_programs(call.programs);
     }
     if out.longest.is_some_and(|(active, _)| active.is_zero()) {
         out.longest = None;
@@ -844,7 +748,7 @@ mod tests {
         }
     }
 
-    fn read_all(sessions: &[SessionFile]) -> ClaudeStats {
+    fn read_all(sessions: &[SessionFile]) -> Transcripts {
         read(sessions, START.parse().unwrap(), END.parse().unwrap())
     }
 

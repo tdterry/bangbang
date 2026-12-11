@@ -262,19 +262,26 @@ pub(super) fn intro(agents: &AgentReport, width: usize, ctx: &Ctx) -> Vec<Line<'
 /// Tokens by kind, then dollars by model.
 pub(super) fn tokens(agents: &AgentReport, width: usize, ctx: &Ctx) -> Vec<Line<'static>> {
     let t = agents.tokens;
-    let mut lines = vec![Line::from(vec![
+    let mut header = vec![
         Span::styled(
             compact(ctx.tween(t.total() as usize) as u64),
             ctx.strong(ctx.theme.cool),
         ),
         Span::styled(" tokens", ctx.text()),
         Span::styled(ctx.glyphs.separator.to_string(), ctx.dim()),
-        Span::styled(
-            dollars(ctx.tween((agents.cost.usd * 100.0).round() as usize) as f64 / 100.0),
-            ctx.strong(ctx.theme.accent),
-        ),
-        Span::styled(" at API list prices", ctx.text()),
-    ])];
+    ];
+    if any_priced(agents) {
+        header.extend([
+            Span::styled(
+                dollars(ctx.tween((agents.cost.usd * 100.0).round() as usize) as f64 / 100.0),
+                ctx.strong(ctx.theme.accent),
+            ),
+            Span::styled(" at API list prices", ctx.text()),
+        ]);
+    } else {
+        header.push(Span::styled("not priced", ctx.dim()));
+    }
+    let mut lines = vec![Line::from(header)];
     lines.push(Line::default());
 
     let mut kinds = vec![
@@ -302,10 +309,10 @@ pub(super) fn tokens(agents: &AgentReport, width: usize, ctx: &Ctx) -> Vec<Line<
         ]));
     }
 
-    let priced: Vec<_> = agents.models.iter().filter(|m| m.usd.is_some()).collect();
-    if !priced.is_empty() {
+    if !agents.models.is_empty() {
         lines.push(Line::default());
-        let max = priced
+        let max = agents
+            .models
             .iter()
             .filter_map(|m| m.usd)
             .fold(0.0_f64, f64::max)
@@ -356,27 +363,28 @@ pub(super) fn tokens(agents: &AgentReport, width: usize, ctx: &Ctx) -> Vec<Line<
         }
     }
 
-    // Averages over the sessions whose tokens were priced: an index's totals aren't.
-    let priced_sessions: usize = agents
-        .sources
-        .iter()
-        .filter(|s| agents.transcripts_from.contains(&s.agent))
-        .map(|s| s.sessions)
-        .sum();
-    if priced_sessions > 0 && agents.cost.usd > 0.0 {
+    // Averages over the agents whose tokens were priced: an index's totals, and models
+    // without a listed price, add sessions and prompts but no dollars.
+    if agents.priced_sessions > 0 && agents.cost.usd > 0.0 {
         lines.push(Line::default());
-        let per_session = agents.cost.usd / priced_sessions as f64;
+        let per_session = agents.cost.usd / agents.priced_sessions as f64;
         let mut text = format!("About {} a session", dollars(per_session));
-        if agents.prompts.prompts > 0 {
+        if agents.priced_prompts > 0 {
             text.push_str(&format!(
                 ", {} a prompt",
-                dollars(agents.cost.usd / agents.prompts.prompts as f64)
+                dollars(agents.cost.usd / agents.priced_prompts as f64)
             ));
         }
         text.push('.');
         lines.push(Line::styled(text, ctx.dim()));
     }
     lines
+}
+
+/// Whether any model has a listed price. Without one, there are no dollars to show, not
+/// zero of them.
+pub(super) fn any_priced(agents: &AgentReport) -> bool {
+    agents.models.iter().any(|m| m.usd.is_some())
 }
 
 /// Tool calls by tool, then subagents and compactions.

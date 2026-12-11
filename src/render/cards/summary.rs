@@ -208,13 +208,14 @@ pub(super) fn outro(report: &Report, width: usize, ctx: &Ctx) -> Vec<Line<'stati
             ));
         }
         if agents.tokens.total() > 0 {
+            let tokens = compact(agents.tokens.total());
             rows.push((
                 "Agent tokens",
-                format!(
-                    "{} ({})",
-                    compact(agents.tokens.total()),
-                    dollars(agents.cost.usd)
-                ),
+                if super::agents::any_priced(agents) {
+                    format!("{tokens} ({})", dollars(agents.cost.usd))
+                } else {
+                    tokens
+                },
             ));
         }
     }

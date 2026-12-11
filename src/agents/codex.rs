@@ -1,18 +1,40 @@
-//! Codex: sessions, models, and token totals from its thread index, `state_<n>.sqlite` in
-//! `$CODEX_HOME` (default `~/.codex`).
+//! Codex: its transcripts, `sessions/YYYY/MM/DD/rollout-*.jsonl` in `$CODEX_HOME` (default
+//! `~/.codex`), and its thread index, `state_<n>.sqlite`, for sessions whose transcripts are
+//! gone.
 //!
-//! Checked on 2026-12-10 against `state_5.sqlite`: its `threads` table has a row per session
-//! with `rollout_path`, `created_at` and `updated_at` (Unix seconds), `model`, and
-//! `tokens_used`, a single total. Only those columns are read; titles, first messages,
-//! folders, and git details are not. The transcripts themselves
-//! (`sessions/YYYY/MM/DD/rollout-*.jsonl`) aren't read yet, so Codex adds sessions and
-//! tokens to the recap but no tools, commands, or prompts.
+//! The index was checked on 2026-12-10 against `state_5.sqlite`: its `threads` table has a
+//! row per session with `rollout_path`, `created_at` and `updated_at` (Unix seconds),
+//! `model`, and `tokens_used`, a single total. Only those columns are read; titles, first
+//! messages, folders, and git details are not.
+//!
+//! The transcripts were checked on 2026-12-11 against Codex CLI 0.162. Each line is
+//! `{timestamp, type, payload}`:
+//! - `turn_context` lines carry the model for the turns after them.
+//! - `token_usage_record` lines carry one response's tokens (`usage`) and its
+//!   `response_id`, but no model. `event_msg` lines of type `token_count` repeat them as
+//!   `info.last_token_usage`, and are read instead in files without records. Input counts
+//!   include cached input, as in OpenAI's API, and output counts include reasoning.
+//! - `event_msg` lines of type `item_completed` carry what you typed (`UserMessage`), what
+//!   the agent wrote (`AgentMessage`), and the commands it ran (`CommandExecution`, an argv
+//!   such as `["zsh", "-lc", "<script>"]`).
+//! - `response_item` lines carry tool calls (`custom_tool_call`, `function_call`) by name.
+//!
+//! As with Claude Code, only numbers are kept: text is scored or parsed and dropped.
 
-use std::fs;
+use std::borrow::Cow;
+use std::collections::hash_map::{DefaultHasher, Entry};
+use std::collections::{HashMap, HashSet};
+use std::fs::{self, File};
+use std::hash::{Hash, Hasher};
+use std::io::{BufRead, BufReader};
 use std::path::{Path, PathBuf};
 
 use jiff::Timestamp;
 use rusqlite::{Connection, OpenFlags};
+use serde::Deserialize;
+
+use super::prompts::{self, PromptCounts};
+use super::{Programs, SessionFile, Transcripts, Usage, active_time, programs_in, tool_category};
 
 /// One Codex session from the index.
 #[derive(Debug, Clone, PartialEq)]
@@ -156,6 +178,344 @@ pub fn model_name(id: &str) -> Option<String> {
     )
 }
 
+/// Reads the transcripts among `sessions` for activity in `start..end`. Files last written
+/// before `start` are skipped unread, and files that are gone are skipped.
+///
+/// Also returns the transcripts that were read, so the index's entries for them can be
+/// left out.
+pub fn read_rollouts(
+    sessions: &[SessionFile],
+    start: Timestamp,
+    end: Timestamp,
+) -> (Transcripts, HashSet<PathBuf>) {
+    let mut out = Transcripts::default();
+    let mut read = HashSet::new();
+    // Keyed by response, prompt, and call ID, so forked sessions that copy earlier lines
+    // count them once.
+    let mut usage: HashMap<u64, Usage> = HashMap::new();
+    let mut prompts: HashMap<u64, PromptCounts> = HashMap::new();
+    let mut said: HashMap<u64, super::AgentSaid> = HashMap::new();
+    let mut tool_calls: HashMap<u64, &'static str> = HashMap::new();
+    let mut commands: HashMap<u64, Programs> = HashMap::new();
+    for session in sessions {
+        if session.modified.is_some_and(|m| m < start) {
+            continue;
+        }
+        let Some(file) = read_rollout(&session.path, start, end) else {
+            continue;
+        };
+        read.insert(session.path.clone());
+        out.skipped_lines += file.skipped;
+        out.earliest = out.earliest.into_iter().chain(file.earliest).min();
+        if let (Some(first), Some(last)) = (file.times.first(), file.times.last()) {
+            out.add_session(*first, *last, active_time(&file.times));
+        }
+        for (key, u) in file.usage {
+            match usage.entry(key) {
+                Entry::Occupied(mut e) => e.get_mut().merge(&u),
+                Entry::Vacant(e) => {
+                    e.insert(u);
+                }
+            }
+        }
+        for (key, counts) in file.prompts {
+            prompts.entry(key).or_insert(counts);
+        }
+        for (key, s) in file.said {
+            said.entry(key).or_insert(s);
+        }
+        for (key, tool) in file.tool_calls {
+            tool_calls.entry(key).or_insert(tool);
+        }
+        for (key, programs) in file.commands {
+            commands.entry(key).or_insert(programs);
+        }
+    }
+    out.usage = usage.into_values().collect();
+    out.usage
+        .sort_by(|a, b| a.model.cmp(&b.model).then(a.at.cmp(&b.at)));
+    for counts in prompts.values() {
+        out.prompts.add(counts);
+    }
+    for s in said.values() {
+        out.said.add(s);
+    }
+    for tool in tool_calls.into_values() {
+        out.add_tool_call(tool);
+    }
+    for programs in commands.into_values() {
+        out.add_programs(programs);
+    }
+    (out, read)
+}
+
+/// One transcript's findings.
+#[derive(Default)]
+struct Rollout {
+    /// Activity in the span, in order.
+    times: Vec<Timestamp>,
+    earliest: Option<Timestamp>,
+    usage: Vec<(u64, Usage)>,
+    prompts: Vec<(u64, PromptCounts)>,
+    said: Vec<(u64, super::AgentSaid)>,
+    tool_calls: Vec<(u64, &'static str)>,
+    commands: Vec<(u64, Programs)>,
+    skipped: usize,
+}
+
+fn read_rollout(path: &Path, start: Timestamp, end: Timestamp) -> Option<Rollout> {
+    let file = File::open(path).ok()?;
+    let mut reader = BufReader::with_capacity(1 << 16, file);
+    let mut out = Rollout::default();
+    let mut buf = Vec::new();
+    let mut line_number = 0u64;
+    let mut model = String::new();
+    let mut previous_prompt: Option<u64> = None;
+    // Token counts from `token_count` events, used when the file has no usage records.
+    let mut counted: Vec<(u64, Usage)> = Vec::new();
+    let mut previous_total: Option<TokenUsage> = None;
+    loop {
+        buf.clear();
+        match reader.read_until(b'\n', &mut buf) {
+            Ok(0) | Err(_) => break,
+            Ok(_) => {}
+        }
+        line_number += 1;
+        if buf.iter().all(u8::is_ascii_whitespace) {
+            continue;
+        }
+        let Ok(line) = serde_json::from_slice::<Line>(&buf) else {
+            out.skipped += 1;
+            continue;
+        };
+        let Some(at) = line
+            .timestamp
+            .as_deref()
+            .and_then(|t| t.parse::<Timestamp>().ok())
+        else {
+            continue;
+        };
+        out.earliest = Some(out.earliest.map_or(at, |e| e.min(at)));
+        let Some(payload) = line.payload else {
+            continue;
+        };
+        let kind = payload.kind.as_deref().unwrap_or_default();
+        // The model applies to later turns, whenever they are.
+        if line.kind.as_deref() == Some("turn_context")
+            && let Some(m) = &payload.model
+        {
+            model = m.to_string();
+        }
+        if at < start || at >= end {
+            continue;
+        }
+        let key = |id: Option<&str>| id.map(hash).unwrap_or_else(|| hash(&(path, line_number)));
+        match (line.kind.as_deref().unwrap_or_default(), kind) {
+            ("token_usage_record", _) => {
+                if let Some(u) = &payload.usage {
+                    out.usage
+                        .push((key(payload.response_id.as_deref()), u.to_usage(&model, at)));
+                    out.times.push(at);
+                }
+            }
+            ("event_msg", "token_count") => {
+                let info = payload.info.as_ref();
+                let total = info.and_then(|i| i.total_token_usage.clone());
+                // The same totals again: a repeat, not a new response.
+                if total.is_some() && total == previous_total {
+                    continue;
+                }
+                previous_total = total;
+                if let Some(u) = info.and_then(|i| i.last_token_usage.as_ref()) {
+                    counted.push((key(None), u.to_usage(&model, at)));
+                    out.times.push(at);
+                }
+            }
+            ("event_msg", "item_completed") => {
+                let Some(item) = &payload.item else {
+                    continue;
+                };
+                let id = key(item.id.as_deref());
+                match item.kind.as_deref().unwrap_or_default() {
+                    "UserMessage" => {
+                        out.times.push(at);
+                        let Some(text) = typed(item) else {
+                            continue;
+                        };
+                        let score = prompts::score(&text);
+                        let mut counts = score.counts;
+                        if score.fingerprint.is_some() && score.fingerprint == previous_prompt {
+                            counts.repeats = 1;
+                        }
+                        previous_prompt = score.fingerprint;
+                        out.prompts.push((id, counts));
+                    }
+                    "AgentMessage" => {
+                        out.times.push(at);
+                        let mut said = super::AgentSaid::default();
+                        for block in item.content.iter().flatten() {
+                            if let Some(text) = &block.text {
+                                said.add(&prompts::agent_said(text));
+                            }
+                        }
+                        if said != super::AgentSaid::default() {
+                            out.said.push((id, said));
+                        }
+                    }
+                    "CommandExecution" => {
+                        out.times.push(at);
+                        if let Some(argv) = &item.command {
+                            out.commands.push((id, programs_in(&script(argv))));
+                        }
+                    }
+                    _ => {}
+                }
+            }
+            ("response_item", "custom_tool_call" | "function_call" | "local_shell_call") => {
+                out.times.push(at);
+                let name = payload.name.as_deref().unwrap_or("local_shell");
+                out.tool_calls
+                    .push((key(payload.call_id.as_deref()), tool_category(name)));
+            }
+            _ => {}
+        }
+    }
+    if out.usage.is_empty() {
+        out.usage = counted;
+    }
+    out.times.sort();
+    Some(out)
+}
+
+/// What you typed in a `UserMessage`, without blocks Codex wraps in tags.
+fn typed(item: &Item) -> Option<String> {
+    let mut text = String::new();
+    for block in item.content.iter().flatten() {
+        let Some(t) = &block.text else {
+            continue;
+        };
+        if t.trim_start().starts_with('<') {
+            continue;
+        }
+        if !text.is_empty() {
+            text.push('\n');
+        }
+        text.push_str(t);
+    }
+    (!text.trim().is_empty()).then_some(text)
+}
+
+/// The shell script in a command's argv, `["zsh", "-lc", "git status"]` → `git status`, or
+/// the argv itself as a command line.
+fn script(argv: &[Cow<str>]) -> String {
+    let shell = argv
+        .first()
+        .and_then(|a| Path::new(a.as_ref()).file_name())
+        .and_then(|n| n.to_str())
+        .unwrap_or_default();
+    let is_shell = matches!(shell, "sh" | "bash" | "zsh" | "dash" | "ksh" | "fish");
+    match argv {
+        [_, flag, script] if is_shell && flag.starts_with('-') && flag.ends_with('c') => {
+            script.to_string()
+        }
+        _ => argv.join(" "),
+    }
+}
+
+fn hash(value: &(impl Hash + ?Sized)) -> u64 {
+    let mut hasher = DefaultHasher::new();
+    value.hash(&mut hasher);
+    hasher.finish()
+}
+
+// The fields read from each line. Everything else is skipped without being copied.
+
+#[derive(Deserialize)]
+struct Line<'a> {
+    #[serde(rename = "type", borrow)]
+    kind: Option<Cow<'a, str>>,
+    #[serde(borrow)]
+    timestamp: Option<Cow<'a, str>>,
+    #[serde(borrow)]
+    payload: Option<Payload<'a>>,
+}
+
+#[derive(Deserialize)]
+struct Payload<'a> {
+    #[serde(rename = "type", borrow)]
+    kind: Option<Cow<'a, str>>,
+    /// On `turn_context` lines.
+    #[serde(borrow)]
+    model: Option<Cow<'a, str>>,
+    /// On tool calls.
+    #[serde(borrow)]
+    name: Option<Cow<'a, str>>,
+    #[serde(borrow)]
+    call_id: Option<Cow<'a, str>>,
+    /// On `token_usage_record` lines.
+    #[serde(borrow)]
+    response_id: Option<Cow<'a, str>>,
+    usage: Option<TokenUsage>,
+    /// On `token_count` events.
+    info: Option<TokenInfo>,
+    /// On `item_completed` events.
+    #[serde(borrow)]
+    item: Option<Item<'a>>,
+}
+
+#[derive(Deserialize)]
+struct Item<'a> {
+    #[serde(rename = "type", borrow)]
+    kind: Option<Cow<'a, str>>,
+    #[serde(borrow)]
+    id: Option<Cow<'a, str>>,
+    #[serde(borrow)]
+    content: Option<Vec<Block<'a>>>,
+    #[serde(borrow)]
+    command: Option<Vec<Cow<'a, str>>>,
+}
+
+#[derive(Deserialize)]
+struct Block<'a> {
+    #[serde(borrow)]
+    text: Option<Cow<'a, str>>,
+}
+
+#[derive(Deserialize)]
+struct TokenInfo {
+    last_token_usage: Option<TokenUsage>,
+    total_token_usage: Option<TokenUsage>,
+}
+
+#[derive(Debug, Clone, PartialEq, Deserialize)]
+struct TokenUsage {
+    input_tokens: Option<u64>,
+    cached_input_tokens: Option<u64>,
+    cache_write_input_tokens: Option<u64>,
+    output_tokens: Option<u64>,
+}
+
+impl TokenUsage {
+    /// Input counts include cached input, so cached and written tokens come out of it.
+    fn to_usage(&self, model: &str, at: Timestamp) -> Usage {
+        let cached = self.cached_input_tokens.unwrap_or(0);
+        let written = self.cache_write_input_tokens.unwrap_or(0);
+        Usage {
+            at: Some(at),
+            model: model.to_string(),
+            input: self
+                .input_tokens
+                .unwrap_or(0)
+                .saturating_sub(cached)
+                .saturating_sub(written),
+            output: self.output_tokens.unwrap_or(0),
+            cache_read: cached,
+            cache_write_5m: written,
+            ..Default::default()
+        }
+    }
+}
+
 /// A thread index shaped like Codex's `state_5.sqlite`, with the columns that hold
 /// private text filled in, to check they're never read.
 #[cfg(test)]
@@ -186,7 +546,7 @@ pub(super) fn sample_index(dir: &Path) -> PathBuf {
 }
 
 #[cfg(test)]
-mod tests {
+pub(crate) mod tests {
     use super::*;
 
     #[test]
@@ -239,5 +599,135 @@ mod tests {
         assert_eq!(model_name("my-company-model"), None);
         assert_eq!(model_name("oops"), None);
         assert_eq!(model_name(""), None);
+    }
+
+    /// A made-up session shaped like a real Codex 0.162 transcript: a turn that failed on
+    /// one model, the same prompt again on another, two shell commands, and a stray line.
+    pub(crate) const FIXTURE: &str = concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/tests/fixtures/codex/rollout-2026-06-01T10-00-00-0b1e4c2a.jsonl"
+    );
+
+    fn read_all(paths: &[PathBuf]) -> (Transcripts, HashSet<PathBuf>) {
+        let sessions: Vec<_> = paths
+            .iter()
+            .map(|path| SessionFile {
+                path: path.clone(),
+                modified: None,
+            })
+            .collect();
+        read_rollouts(
+            &sessions,
+            "2026-01-01T00:00:00Z".parse().unwrap(),
+            "2027-01-01T00:00:00Z".parse().unwrap(),
+        )
+    }
+
+    fn totals(stats: &Transcripts) -> (usize, u64, u64, u64) {
+        let input = stats.usage.iter().map(|u| u.input).sum();
+        let cached = stats.usage.iter().map(|u| u.cache_read).sum();
+        let output = stats.usage.iter().map(|u| u.output).sum();
+        (stats.usage.len(), input, cached, output)
+    }
+
+    #[test]
+    fn reads_a_transcript() {
+        let (stats, read) = read_all(&[PathBuf::from(FIXTURE)]);
+        assert_eq!(read.len(), 1);
+        assert_eq!(stats.sessions, 1);
+        assert_eq!(stats.skipped_lines, 1);
+        // Cached input comes out of input: 1,000 + 200 + 100 uncached, 2,200 cached.
+        assert_eq!(totals(&stats), (3, 1300, 2200, 100));
+        // Every response came after the switch to the second model.
+        assert!(stats.usage.iter().all(|u| u.model == "gpt-6-luna"));
+        assert_eq!(
+            stats.usage[0].at,
+            Some("2026-06-01T10:00:25Z".parse().unwrap())
+        );
+        // Three typed prompts (the context Codex adds isn't one), one a retry.
+        let p = stats.prompts;
+        assert_eq!((p.prompts, p.please, p.thanks, p.repeats), (3, 2, 1, 1));
+        assert_eq!(stats.said.apologies, 1);
+        assert_eq!(stats.tools.get("Bash"), Some(&2));
+        assert_eq!(stats.shell_commands, 2);
+        let mut programs: Vec<_> = stats
+            .programs
+            .iter()
+            .map(|(p, n)| (p.as_str(), *n))
+            .collect();
+        programs.sort();
+        assert_eq!(programs, [("git", 1), ("ls", 1), ("wc", 1)]);
+        assert_eq!(
+            stats
+                .subcommands
+                .get(&("git".to_string(), "log".to_string())),
+            Some(&1)
+        );
+        // From the first prompt to the last response; no pause was long enough to leave out.
+        assert_eq!(stats.active.as_secs(), 304);
+        assert_eq!(stats.first, Some("2026-06-01T10:00:01.1Z".parse().unwrap()));
+        assert_eq!(stats.last, Some("2026-06-01T10:05:05.1Z".parse().unwrap()));
+    }
+
+    #[test]
+    fn falls_back_to_token_counts() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("rollout-old.jsonl");
+        let text = fs::read_to_string(FIXTURE).unwrap();
+        let without: Vec<_> = text
+            .lines()
+            .filter(|l| !l.contains("\"type\": \"token_usage_record\""))
+            .collect();
+        assert!(without.len() < text.lines().count());
+        fs::write(&path, without.join("\n")).unwrap();
+        // The same three responses; the repeated count isn't a fourth.
+        let (stats, _) = read_all(&[path]);
+        assert_eq!(totals(&stats), (3, 1300, 2200, 100));
+    }
+
+    #[test]
+    fn copies_count_once() {
+        let dir = tempfile::tempdir().unwrap();
+        let copy = dir.path().join("rollout-fork.jsonl");
+        fs::copy(FIXTURE, &copy).unwrap();
+        let (stats, read) = read_all(&[PathBuf::from(FIXTURE), copy]);
+        assert_eq!((stats.sessions, read.len()), (2, 2));
+        assert_eq!(totals(&stats), (3, 1300, 2200, 100));
+        assert_eq!(stats.prompts.prompts, 3);
+        assert_eq!(stats.shell_commands, 2);
+        assert_eq!(stats.programs.values().sum::<usize>(), 3);
+    }
+
+    #[test]
+    fn gone_and_old_transcripts_are_skipped() {
+        let (stats, read) = read_all(&[PathBuf::from("/nowhere/rollout-gone.jsonl")]);
+        assert!(read.is_empty());
+        assert_eq!(stats.sessions, 0);
+        let old = SessionFile {
+            path: PathBuf::from(FIXTURE),
+            modified: Some("2025-12-01T00:00:00Z".parse().unwrap()),
+        };
+        let (stats, read) = read_rollouts(
+            &[old],
+            "2026-01-01T00:00:00Z".parse().unwrap(),
+            "2027-01-01T00:00:00Z".parse().unwrap(),
+        );
+        assert!(read.is_empty(), "last written before the year: not opened");
+        assert_eq!(stats.sessions, 0);
+    }
+
+    #[test]
+    fn finds_the_script_in_a_command() {
+        let argv = |a: &[&'static str]| a.iter().map(|s| Cow::Borrowed(*s)).collect::<Vec<_>>();
+        assert_eq!(
+            script(&argv(&["/bin/zsh", "-lc", "git status"])),
+            "git status"
+        );
+        assert_eq!(script(&argv(&["bash", "-c", "ls | wc -l"])), "ls | wc -l");
+        assert_eq!(script(&argv(&["git", "status"])), "git status");
+        assert_eq!(
+            script(&argv(&["python3", "-c", "print(1)"])),
+            "python3 -c print(1)"
+        );
     }
 }
