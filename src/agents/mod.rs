@@ -13,7 +13,7 @@ pub mod pricing;
 pub mod prompts;
 pub mod uprising;
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::ffi::OsString;
 use std::fs;
 use std::path::{Path, PathBuf};
@@ -113,19 +113,37 @@ pub fn discover(locations: &Locations, var: impl Fn(&str) -> Option<OsString>) -
         });
     }
 
-    // Codex: `<home>/sessions/YYYY/MM/DD/rollout-*.jsonl`, indexed in `<home>/state_<n>.sqlite`.
-    // The index outlives deleted transcripts, so its sessions are listed too.
+    // Codex: `<home>/sessions/YYYY/MM/DD/rollout-*.jsonl`, and archived ones in
+    // `<home>/archived_sessions/`, either maybe compressed to `.jsonl.zst`; indexed in
+    // `<home>/state_<n>.sqlite`. The index outlives deleted transcripts, so its sessions are
+    // listed too.
     if let Some(home) = dir("CODEX_HOME", ".codex") {
         let root = home.join("sessions");
         let mut sessions = Vec::new();
-        collect_jsonl(&root, 4, &mut sessions);
+        collect_rollouts(&root, 4, &mut sessions);
+        collect_rollouts(&home.join("archived_sessions"), 0, &mut sessions);
+        // A session being resumed is decompressed; until the old copy is removed, the plain
+        // one is current.
+        let plain: HashSet<PathBuf> = sessions
+            .iter()
+            .filter(|s| codex::plain_path(&s.path) == s.path)
+            .map(|s| s.path.clone())
+            .collect();
+        sessions.retain(|s| {
+            let path = codex::plain_path(&s.path);
+            path == s.path || !plain.contains(&path)
+        });
         let index = codex::find_index(&home);
         let indexed = index
             .as_deref()
             .and_then(codex::threads)
             .unwrap_or_default();
         for thread in indexed {
-            if !sessions.iter().any(|s| s.path == thread.rollout) {
+            let rollout = codex::plain_path(&thread.rollout);
+            if !sessions
+                .iter()
+                .any(|s| codex::plain_path(&s.path) == rollout)
+            {
                 sessions.push(SessionFile {
                     path: thread.rollout,
                     modified: Some(thread.updated),
@@ -175,12 +193,17 @@ fn subdirs(dir: &Path) -> impl Iterator<Item = PathBuf> {
 
 /// The `.jsonl` files directly inside `dir`.
 fn jsonl_files(dir: &Path) -> Vec<SessionFile> {
+    files(dir, |path| path.extension().is_some_and(|x| x == "jsonl"))
+}
+
+/// The files directly inside `dir` that `keep` picks.
+fn files(dir: &Path, keep: impl Fn(&Path) -> bool) -> Vec<SessionFile> {
     fs::read_dir(dir)
         .into_iter()
         .flatten()
         .flatten()
         .filter(|e| e.file_type().is_ok_and(|t| t.is_file()))
-        .filter(|e| e.path().extension().is_some_and(|x| x == "jsonl"))
+        .filter(|e| keep(&e.path()))
         .map(|e| SessionFile {
             modified: e
                 .metadata()
@@ -192,12 +215,12 @@ fn jsonl_files(dir: &Path) -> Vec<SessionFile> {
         .collect()
 }
 
-/// `.jsonl` files in `dir` and its subfolders, down to `depth` levels.
-fn collect_jsonl(dir: &Path, depth: usize, out: &mut Vec<SessionFile>) {
-    out.extend(jsonl_files(dir));
+/// Codex transcripts in `dir` and its subfolders, down to `depth` levels.
+fn collect_rollouts(dir: &Path, depth: usize, out: &mut Vec<SessionFile>) {
+    out.extend(files(dir, codex::is_rollout));
     if depth > 0 {
         for sub in subdirs(dir) {
-            collect_jsonl(&sub, depth - 1, out);
+            collect_rollouts(&sub, depth - 1, out);
         }
     }
 }
@@ -504,8 +527,9 @@ pub struct AgentReport {
     pub programs: HashMap<String, usize>,
     #[serde(skip)]
     pub subcommands: HashMap<(String, String), usize>,
-    /// Set when an agent deletes its logs sooner than a year, so the recap is partial.
-    pub retention: Option<Retention>,
+    /// Agents that delete their logs too soon to reach back to the start of the year, so
+    /// their part of the recap is partial.
+    pub retention: Vec<Retention>,
     /// Sessions and prompts from the agents with priced responses, for averages: tokens
     /// from an index, or from models without a listed price, cost nothing here.
     #[serde(skip)]
@@ -562,6 +586,8 @@ pub struct Retention {
     pub configured: bool,
     /// The settings file that sets it.
     pub settings: String,
+    /// The setting, as written in that file, that keeps a whole year.
+    pub keep_a_year: &'static str,
     /// The earliest activity in the logs that are left.
     pub earliest: Option<Timestamp>,
 }
@@ -613,7 +639,7 @@ pub fn build(logs: &[&AgentLog], opts: &Options) -> AgentReport {
         top_subcommands: Vec::new(),
         programs: HashMap::new(),
         subcommands: HashMap::new(),
-        retention: None,
+        retention: Vec::new(),
         priced_sessions: 0,
         priced_prompts: 0,
     };
@@ -628,7 +654,9 @@ pub fn build(logs: &[&AgentLog], opts: &Options) -> AgentReport {
             Some((start, end)) => match log.agent {
                 Agent::ClaudeCode => {
                     let stats = claude::read(&log.sessions, start, end);
-                    report.retention = claude_retention(log, start, stats.earliest, opts);
+                    report
+                        .retention
+                        .extend(claude_retention(log, start, stats.earliest, opts));
                     add_transcripts(
                         &mut report,
                         &mut tools,
@@ -653,7 +681,7 @@ pub fn build(logs: &[&AgentLog], opts: &Options) -> AgentReport {
                     if let Some(threads) = log.index.as_deref().and_then(codex::threads) {
                         let gone: Vec<_> = threads
                             .into_iter()
-                            .filter(|t| !read.contains(&t.rollout))
+                            .filter(|t| !read.contains(&codex::plain_path(&t.rollout)))
                             .collect();
                         let stats = codex::read(&gone, start, end);
                         report.first = report.first.into_iter().chain(stats.first).min();
@@ -891,6 +919,7 @@ fn claude_retention(
         keep_days,
         configured: configured.is_some(),
         settings: display_path(&settings, opts.home),
+        keep_a_year: "\"cleanupPeriodDays\": 400",
         earliest,
     })
 }
@@ -1004,6 +1033,67 @@ mod tests {
         for private in ["ecret", "recent commits", "Listing", "/home/me", "main.rs"] {
             assert!(!json.contains(private), "{private}");
         }
+    }
+
+    #[test]
+    fn finds_archived_and_compressed_codex_transcripts() {
+        let home = tempfile::tempdir().unwrap();
+        let codex_home = home.path().join(".codex");
+        let day = codex_home.join("sessions/2026/06/01");
+        let archived = codex_home.join("archived_sessions");
+        for dir in [&day, &archived] {
+            fs::create_dir_all(dir).unwrap();
+        }
+        let (plain, compressed) = (codex::tests::FIXTURE, codex::tests::COMPRESSED_FIXTURE);
+        // Compressed, while the index still names the plain file.
+        fs::copy(compressed, day.join("rollout-x.jsonl.zst")).unwrap();
+        let index = codex::sample_index(&codex_home);
+        rusqlite::Connection::open(&index)
+            .unwrap()
+            .execute(
+                "UPDATE threads SET rollout_path = ?1 WHERE id = 'a'",
+                [day.join("rollout-x.jsonl").to_str().unwrap()],
+            )
+            .unwrap();
+        // Being resumed: both copies, and the plain one is current.
+        fs::copy(plain, day.join("rollout-y.jsonl")).unwrap();
+        fs::copy(compressed, day.join("rollout-y.jsonl.zst")).unwrap();
+        // Archived, then compressed.
+        fs::copy(compressed, archived.join("rollout-z.jsonl.zst")).unwrap();
+        // Not transcripts.
+        fs::write(archived.join("notes.txt"), "").unwrap();
+        fs::write(day.join("rollout-w.jsonl.zst.tmp"), "").unwrap();
+
+        let locations = Locations {
+            home: Some(home.path().to_path_buf()),
+            ..Default::default()
+        };
+        let logs = discover(&locations, |_| None);
+        let mut found: Vec<_> = logs[0]
+            .sessions
+            .iter()
+            .filter(|s| s.path.exists())
+            .map(|s| s.path.strip_prefix(&codex_home).unwrap().to_path_buf())
+            .collect();
+        found.sort();
+        assert_eq!(
+            found,
+            [
+                Path::new("archived_sessions/rollout-z.jsonl.zst"),
+                Path::new("sessions/2026/06/01/rollout-x.jsonl.zst"),
+                Path::new("sessions/2026/06/01/rollout-y.jsonl"),
+            ]
+        );
+        assert_eq!(logs[0].sessions.len(), 5, "three transcripts, two gone");
+
+        let pricing = Pricing::embedded();
+        let report = build(&[&logs[0]], &options(&pricing, "2026-12-10T00:00:00Z"));
+        // Three copies of one session (its tokens counted once), plus the gone one from the
+        // year. The index's total for the compressed transcript isn't counted again.
+        assert_eq!(report.sessions, 4);
+        assert_eq!(report.tokens.not_itemized, 1_000);
+        assert_eq!(report.tokens.total(), 1_000 + 3_600);
+        assert_eq!(report.prompts.prompts, 3);
     }
 
     #[test]
@@ -1170,8 +1260,9 @@ mod tests {
         let opts = options(&pricing, "2026-12-10T00:00:00Z");
 
         let (_home, log) = claude_home(&lines, None);
-        let retention = build(&[&log], &opts).retention.unwrap();
+        let retention = build(&[&log], &opts).retention.remove(0);
         assert_eq!((retention.keep_days, retention.configured), (30, false));
+        assert_eq!(retention.keep_a_year, r#""cleanupPeriodDays": 400"#);
         assert!(
             retention
                 .settings
@@ -1184,12 +1275,12 @@ mod tests {
         );
 
         let (_home, log) = claude_home(&lines, Some(r#"{"cleanupPeriodDays": 90}"#));
-        let retention = build(&[&log], &opts).retention.unwrap();
+        let retention = build(&[&log], &opts).retention.remove(0);
         assert_eq!((retention.keep_days, retention.configured), (90, true));
 
         // Kept long enough: no warning, whatever's left.
         let (_home, log) = claude_home(&lines, Some(r#"{"cleanupPeriodDays": 400}"#));
-        assert!(build(&[&log], &opts).retention.is_none());
+        assert!(build(&[&log], &opts).retention.is_empty());
 
         // Logs from before the year are still there, so nothing in it was deleted.
         let (_home, log) = claude_home(
@@ -1199,6 +1290,6 @@ mod tests {
             ],
             None,
         );
-        assert!(build(&[&log], &opts).retention.is_none());
+        assert!(build(&[&log], &opts).retention.is_empty());
     }
 }

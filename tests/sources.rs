@@ -25,7 +25,7 @@ impl Home {
         let home = Home { dir };
         home.write(
             ".zsh_history",
-            &format!(": {JUNE_2026}:0;git status\n: {}:0;ls\n", JUNE_2026 + 60),
+            format!(": {JUNE_2026}:0;git status\n: {}:0;ls\n", JUNE_2026 + 60),
         );
         for name in ["one", "two"] {
             let lines = [
@@ -48,7 +48,7 @@ impl Home {
         self.dir.path()
     }
 
-    fn write(&self, name: &str, text: &str) {
+    fn write(&self, name: &str, text: impl AsRef<[u8]>) {
         let path = self.path().join(name);
         fs::create_dir_all(path.parent().unwrap()).unwrap();
         fs::write(&path, text).unwrap();
@@ -191,6 +191,55 @@ fn saved_choices_are_used() {
 }
 
 #[test]
+fn agent_cards_say_when_transcripts_were_deleted() {
+    let home = Home::new();
+    home.save_choices(&[(home.key("claude-code", ".claude/projects"), true)]);
+    let json = home.json(&["--only", "agents"]);
+    let retention = &json["agents"]["retention"];
+    assert_eq!(retention[0]["agent"], "claude-code", "{json:#}");
+    assert_eq!(retention[0]["keep_days"], 30);
+    assert_eq!(retention[0]["keep_a_year"], r#""cleanupPeriodDays": 400"#);
+
+    // Every card about the agent says so at its foot, and so do the notes. Dates are
+    // local, so the test skips the one in the middle.
+    let output = home.run(&["--only", "agents", "--static"]);
+    let text = String::from_utf8_lossy(&output.stdout);
+    let cards: Vec<&str> = text.split('╭').skip(1).collect();
+    let titled = |title: &str| {
+        cards
+            .iter()
+            .find(|c| c.starts_with(&format!(" !! {title} ")))
+            .unwrap_or_else(|| panic!("no {title} card in {text}"))
+    };
+    let why = |line: &str| {
+        line.contains("Claude Code's numbers start ")
+            && line.contains(": it keeps 30 days of sessions.")
+    };
+    let how = r#"To keep a year, set "cleanupPeriodDays": 400 in ~/.claude/settings.json."#;
+    for title in ["YOU AND CLAUDE CODE", "TOKENS & COST"] {
+        // One line each, unwrapped.
+        let card = titled(title);
+        assert!(card.lines().any(why), "{card}");
+        assert!(card.lines().any(|l| l.contains(how)), "{card}");
+    }
+    let notes = titled("NOTES")
+        .split_whitespace()
+        .filter(|w| *w != "│")
+        .collect::<Vec<_>>()
+        .join(" ");
+    assert!(why(&notes) && notes.contains(how), "{notes}");
+    assert!(!titled("SEE YOU NEXT YEAR").contains("cleanupPeriodDays"));
+
+    // Kept for long enough: nothing to say.
+    home.write(".claude/settings.json", r#"{"cleanupPeriodDays": 400}"#);
+    let json = home.json(&["--only", "agents"]);
+    assert_eq!(json["agents"]["retention"], serde_json::json!([]));
+    let output = home.run(&["--only", "agents", "--static"]);
+    let text = String::from_utf8_lossy(&output.stdout);
+    assert!(!text.contains("cleanupPeriodDays"), "{text}");
+}
+
+#[test]
 fn codex_transcripts_are_read() {
     let home = Home::new();
     let fixture = concat!(
@@ -199,7 +248,7 @@ fn codex_transcripts_are_read() {
     );
     home.write(
         ".codex/sessions/2026/06/01/rollout-a.jsonl",
-        &fs::read_to_string(fixture).unwrap(),
+        fs::read_to_string(fixture).unwrap(),
     );
     home.save_choices(&[(home.key("codex", ".codex/sessions"), true)]);
     let json = home.json(&["--only", "agents"]);
@@ -223,6 +272,27 @@ fn codex_transcripts_are_read() {
         !text.contains("$0") && !text.contains("list prices"),
         "{text}"
     );
+}
+
+#[test]
+fn compressed_and_archived_codex_transcripts_are_read() {
+    let home = Home::new();
+    let fixture = concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/tests/fixtures/codex/rollout-2026-06-01T10-00-00-0b1e4c2a.jsonl.zst"
+    );
+    home.write(
+        ".codex/archived_sessions/rollout-a.jsonl.zst",
+        fs::read(fixture).unwrap(),
+    );
+    fs::create_dir_all(home.path().join(".codex/sessions")).unwrap();
+    home.save_choices(&[(home.key("codex", ".codex/sessions"), true)]);
+    let json = home.json(&["--only", "agents"]);
+    let a = &json["agents"];
+    assert_eq!(a["sessions"], 1, "{json:#}");
+    assert_eq!(a["prompts"]["prompts"], 3);
+    assert_eq!(a["shell_commands"], 2);
+    assert_eq!(a["tokens"]["input"], 1_300);
 }
 
 #[test]

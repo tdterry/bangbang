@@ -1,11 +1,12 @@
 //! Cards about your coding agents, and you and your agents side by side.
 
+use jiff::tz::TimeZone;
 use ratatui::style::Style;
 use ratatui::text::{Line, Span};
 
 use super::rankings::{Names, ranking};
 use super::{Ctx, bar, hour_label, truncate};
-use crate::agents::AgentReport;
+use crate::agents::{AgentReport, Retention};
 use crate::render::banner::{figlet, gradient};
 use crate::render::theme::{along, color};
 use crate::render::{compact, dollars, thousands};
@@ -154,7 +155,14 @@ pub(super) fn intro(agents: &AgentReport, width: usize, ctx: &Ctx) -> Vec<Line<'
                 thousands(ctx.tween(agents.prompts.prompts)),
                 ctx.strong(ctx.theme.cool),
             ),
-            Span::styled(" prompts from you", ctx.text()),
+            Span::styled(
+                if agents.prompts.prompts == 1 {
+                    " prompt from you"
+                } else {
+                    " prompts from you"
+                },
+                ctx.text(),
+            ),
             Span::styled(ctx.glyphs.separator.to_string(), ctx.dim()),
             Span::styled(
                 thousands(ctx.tween(agents.subagents)),
@@ -255,6 +263,54 @@ pub(super) fn intro(agents: &AgentReport, width: usize, ctx: &Ctx) -> Vec<Line<'
         };
         lines.push(Line::styled(ctx.glyphs.clean(&right), ctx.dim()));
         lines.push(Line::styled(sorry, ctx.dim()));
+    }
+    lines
+}
+
+/// Why an agent's numbers start late, then how to keep a whole year next time, split
+/// around the setting to write so it can be shown on its own. Each sentence fits on a
+/// full-width card.
+pub(super) fn retention_note(r: &Retention, year: i16, tz: &TimeZone) -> (String, [String; 3]) {
+    let name = r.agent.name();
+    let keeps = if r.configured {
+        "it's set to keep"
+    } else {
+        "it keeps"
+    };
+    let why = match r.earliest {
+        Some(t) => format!(
+            "{name}'s numbers start {}: {keeps} {} days of sessions.",
+            t.to_zoned_datetime(tz.clone()).strftime("%b %-d"),
+            r.keep_days
+        ),
+        None => format!(
+            "None of {name}'s {year} sessions are left: {keeps} {} days of them.",
+            r.keep_days
+        ),
+    };
+    (
+        why,
+        [
+            "To keep a year, set ".to_string(),
+            r.keep_a_year.to_string(),
+            format!(" in {}.", r.settings),
+        ],
+    )
+}
+
+/// The foot of every agent card when an agent's logs don't reach back to the start of
+/// the year: what's missing and the setting that keeps it.
+pub(super) fn retention_footer(agents: &AgentReport, ctx: &Ctx) -> Vec<Line<'static>> {
+    let mut lines = Vec::new();
+    for r in &agents.retention {
+        let (why, [before, setting, after]) = retention_note(r, ctx.year, ctx.tz);
+        lines.push(Line::default());
+        lines.push(Line::styled(why, ctx.dim()));
+        lines.push(Line::from(vec![
+            Span::styled(before, ctx.dim()),
+            Span::styled(setting, ctx.strong(ctx.theme.cool)),
+            Span::styled(after, ctx.dim()),
+        ]));
     }
     lines
 }
@@ -395,7 +451,14 @@ pub(super) fn toolbox(agents: &AgentReport, width: usize, ctx: &Ctx) -> Vec<Line
                 thousands(ctx.tween(agents.tool_calls)),
                 ctx.strong(ctx.theme.accent),
             ),
-            Span::styled(" tool calls", ctx.text()),
+            Span::styled(
+                if agents.tool_calls == 1 {
+                    " tool call"
+                } else {
+                    " tool calls"
+                },
+                ctx.text(),
+            ),
         ]),
         Line::default(),
     ];
@@ -463,7 +526,14 @@ pub(super) fn you_vs_agent(
         Line::from(vec![
             Span::styled("You typed ", ctx.text()),
             Span::styled(thousands(ctx.tween(c.you)), ctx.strong(ctx.theme.accent)),
-            Span::styled(" commands. ", ctx.text()),
+            Span::styled(
+                if c.you == 1 {
+                    " command. "
+                } else {
+                    " commands. "
+                },
+                ctx.text(),
+            ),
             Span::styled(format!("{} ran ", capitalize(name)), ctx.text()),
             Span::styled(thousands(ctx.tween(c.agent)), ctx.strong(ctx.theme.cool)),
             Span::styled(".", ctx.text()),

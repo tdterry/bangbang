@@ -2,6 +2,13 @@
 //! `~/.codex`), and its thread index, `state_<n>.sqlite`, for sessions whose transcripts are
 //! gone.
 //!
+//! Archived sessions move to one flat folder, `archived_sessions/`. Codex compresses any
+//! transcript it hasn't written to for a week, archived or not, into plain zstd next to
+//! where it was (`rollout-*.jsonl.zst`, same modification time), and decompresses it
+//! again to resume the session. When both copies are there, the plain one is current.
+//! The index may still name the `.jsonl`, so transcripts are matched without the `.zst`.
+//! (From Codex's source, `codex-rs/rollout/src/compression.rs`, on 2026-12-11.)
+//!
 //! The index was checked on 2026-12-10 against `state_5.sqlite`: its `threads` table has a
 //! row per session with `rollout_path`, `created_at` and `updated_at` (Unix seconds),
 //! `model`, and `tokens_used`, a single total. Only those columns are read; titles, first
@@ -26,11 +33,12 @@ use std::collections::hash_map::{DefaultHasher, Entry};
 use std::collections::{HashMap, HashSet};
 use std::fs::{self, File};
 use std::hash::{Hash, Hasher};
-use std::io::{BufRead, BufReader};
+use std::io::{BufRead, BufReader, Read};
 use std::path::{Path, PathBuf};
 
 use jiff::Timestamp;
 use rusqlite::{Connection, OpenFlags};
+use ruzstd::decoding::StreamingDecoder;
 use serde::Deserialize;
 
 use super::prompts::{self, PromptCounts};
@@ -47,6 +55,31 @@ pub struct Thread {
     pub model: String,
     /// All tokens the session used, of every kind.
     pub tokens: u64,
+}
+
+/// Whether `path` is a transcript: `rollout-*.jsonl`, or `rollout-*.jsonl.zst` compressed.
+pub fn is_rollout(path: &Path) -> bool {
+    let plain = plain_path(path);
+    plain.extension().is_some_and(|x| x == "jsonl")
+        && plain
+            .file_name()
+            .and_then(|n| n.to_str())
+            .is_some_and(|n| n.starts_with("rollout-"))
+}
+
+/// Whether `path` is a compressed transcript.
+fn is_compressed(path: &Path) -> bool {
+    path.extension().is_some_and(|x| x == "zst")
+}
+
+/// A transcript's path without `.zst`: the same for both copies, and how the index may
+/// still name a compressed one.
+pub fn plain_path(path: &Path) -> PathBuf {
+    if is_compressed(path) {
+        path.with_extension("")
+    } else {
+        path.to_path_buf()
+    }
 }
 
 /// The newest thread index in `home`: `state_5.sqlite` over `state_4.sqlite`.
@@ -181,8 +214,8 @@ pub fn model_name(id: &str) -> Option<String> {
 /// Reads the transcripts among `sessions` for activity in `start..end`. Files last written
 /// before `start` are skipped unread, and files that are gone are skipped.
 ///
-/// Also returns the transcripts that were read, so the index's entries for them can be
-/// left out.
+/// Also returns the transcripts that were read, by [`plain_path`], so the index's entries
+/// for them can be left out.
 pub fn read_rollouts(
     sessions: &[SessionFile],
     start: Timestamp,
@@ -204,7 +237,7 @@ pub fn read_rollouts(
         let Some(file) = read_rollout(&session.path, start, end) else {
             continue;
         };
-        read.insert(session.path.clone());
+        read.insert(plain_path(&session.path));
         out.skipped_lines += file.skipped;
         out.earliest = out.earliest.into_iter().chain(file.earliest).min();
         if let (Some(first), Some(last)) = (file.times.first(), file.times.last()) {
@@ -265,7 +298,12 @@ struct Rollout {
 
 fn read_rollout(path: &Path, start: Timestamp, end: Timestamp) -> Option<Rollout> {
     let file = File::open(path).ok()?;
-    let mut reader = BufReader::with_capacity(1 << 16, file);
+    let source: Box<dyn Read> = if is_compressed(path) {
+        Box::new(StreamingDecoder::new(BufReader::new(file)).ok()?)
+    } else {
+        Box::new(file)
+    };
+    let mut reader = BufReader::with_capacity(1 << 16, source);
     let mut out = Rollout::default();
     let mut buf = Vec::new();
     let mut line_number = 0u64;
@@ -608,6 +646,12 @@ pub(crate) mod tests {
         "/tests/fixtures/codex/rollout-2026-06-01T10-00-00-0b1e4c2a.jsonl"
     );
 
+    /// The same session compressed by the zstd tool at level 3, as Codex compresses.
+    pub(crate) const COMPRESSED_FIXTURE: &str = concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/tests/fixtures/codex/rollout-2026-06-01T10-00-00-0b1e4c2a.jsonl.zst"
+    );
+
     fn read_all(paths: &[PathBuf]) -> (Transcripts, HashSet<PathBuf>) {
         let sessions: Vec<_> = paths
             .iter()
@@ -667,6 +711,40 @@ pub(crate) mod tests {
         assert_eq!(stats.active.as_secs(), 304);
         assert_eq!(stats.first, Some("2026-06-01T10:00:01.1Z".parse().unwrap()));
         assert_eq!(stats.last, Some("2026-06-01T10:05:05.1Z".parse().unwrap()));
+    }
+
+    #[test]
+    fn reads_compressed_transcripts() {
+        let (plain, _) = read_all(&[PathBuf::from(FIXTURE)]);
+        let (stats, read) = read_all(&[PathBuf::from(COMPRESSED_FIXTURE)]);
+        // Known by its plain name, which is how the index may still list it.
+        assert_eq!(read, HashSet::from([PathBuf::from(FIXTURE)]));
+        assert_eq!((stats.sessions, stats.skipped_lines), (1, 1));
+        assert_eq!(totals(&stats), totals(&plain));
+        assert_eq!(stats.prompts.prompts, plain.prompts.prompts);
+        assert_eq!(stats.shell_commands, plain.shell_commands);
+        assert_eq!(stats.active, plain.active);
+
+        // A file that isn't zstd is skipped.
+        let dir = tempfile::tempdir().unwrap();
+        let bad = dir.path().join("rollout-bad.jsonl.zst");
+        fs::copy(FIXTURE, &bad).unwrap();
+        let (stats, read) = read_all(&[bad]);
+        assert!(read.is_empty());
+        assert_eq!(stats.sessions, 0);
+    }
+
+    #[test]
+    fn names_transcripts() {
+        for path in ["s/rollout-a.jsonl", "s/rollout-a.jsonl.zst"] {
+            assert!(is_rollout(Path::new(path)), "{path}");
+        }
+        for path in ["s/rollout-a.zst", "s/notes.jsonl", "s/rollout-a.jsonl.tmp"] {
+            assert!(!is_rollout(Path::new(path)), "{path}");
+        }
+        for path in ["s/rollout-a.jsonl.zst", "s/rollout-a.jsonl"] {
+            assert_eq!(plain_path(Path::new(path)), Path::new("s/rollout-a.jsonl"));
+        }
     }
 
     #[test]

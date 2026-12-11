@@ -756,7 +756,7 @@ expression: "serde_json::to_string_pretty(&report).unwrap()"
         "percent": 14.3
       }
     ],
-    "retention": null
+    "retention": []
   },
   "crossover": {
     "from": "2026-01-01T12:30:00Z",

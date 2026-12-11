@@ -59,9 +59,9 @@ bangbang reads the logs of Claude Code (`~/.claude/projects`, including subagent
 
 Only numbers and program names come out of a transcript: never a prompt, a reply, a file, a command line, or which words matched.
 
-When Codex's transcripts are gone, bangbang falls back to its session index (`~/.codex/state_*.sqlite`): sessions, models, and one token total per session, which is counted but not broken down by kind. Sessions there that used no tokens aren't counted; scripts running `codex exec` can leave thousands of them. In opencode, prompts in a subagent's session come from the agent that started it, so they don't count as yours. Interruptions, turned-down tool calls, and compactions are only counted for Claude Code so far.
+Codex's archived sessions are read too, and so are the transcripts it compresses after a week (`.jsonl.zst`). When Codex's transcripts are gone, bangbang falls back to its session index (`~/.codex/state_*.sqlite`): sessions, models, and one token total per session, which is counted but not broken down by kind. Sessions there that used no tokens aren't counted; scripts running `codex exec` can leave thousands of them. In opencode, prompts in a subagent's session come from the agent that started it, so they don't count as yours. Interruptions, turned-down tool calls, and compactions are only counted for Claude Code so far.
 
-Claude Code deletes transcripts after 30 days unless told otherwise, so a year-end recap only sees the last month. To keep a whole year, add `"cleanupPeriodDays": 400` to `~/.claude/settings.json`.
+Claude Code deletes transcripts after 30 days unless told otherwise, so a year-end recap only sees the last month; when that cuts off part of the year, the agent cards say so. To keep a whole year, add `"cleanupPeriodDays": 400` to `~/.claude/settings.json` (`0` isn't allowed). Codex and opencode keep their sessions until you delete them.
 
 ## Options
 

@@ -334,37 +334,9 @@ pub fn notes(report: &Report, tz: &TimeZone) -> Vec<String> {
 
 fn agent_notes(agents: &AgentReport, year: i16, tz: &TimeZone) -> Vec<String> {
     let mut notes = Vec::new();
-    if let Some(r) = &agents.retention {
-        let deletes = if r.configured {
-            format!(
-                "{} is set to delete its transcripts after {} days (cleanupPeriodDays in {})",
-                r.agent.name(),
-                r.keep_days,
-                r.settings
-            )
-        } else {
-            format!(
-                "{} deletes its transcripts after {} days",
-                r.agent.name(),
-                r.keep_days
-            )
-        };
-        let left = match r.earliest {
-            Some(t) => format!(
-                "so its numbers start on {}",
-                t.to_zoned_datetime(tz.clone()).strftime("%b %-d")
-            ),
-            None => format!("so none from {year} are left"),
-        };
-        let fix = if r.configured {
-            "Set it to 400 to keep a whole year.".to_string()
-        } else {
-            format!(
-                "To keep a whole year next time, add \"cleanupPeriodDays\": 400 to {}.",
-                r.settings
-            )
-        };
-        notes.push(format!("{deletes}, {left}. {fix}"));
+    for r in &agents.retention {
+        let (why, how) = super::agents::retention_note(r, year, tz);
+        notes.push(format!("{why} {}", how.concat()));
     }
     if agents.cost.usd > 0.0 {
         let as_of = agents

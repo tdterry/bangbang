@@ -194,6 +194,20 @@ impl Card {
         }
     }
 
+    /// Cards whose numbers come from the agents' logs.
+    fn is_about_agents(self) -> bool {
+        matches!(
+            self,
+            Card::AgentIntro
+                | Card::Tokens
+                | Card::Toolbox
+                | Card::AgentCommands
+                | Card::YouVsAgent
+                | Card::PairProgramming
+                | Card::Uprising
+        )
+    }
+
     /// The card's content, fitted to `width` columns: anything wider wraps at spaces.
     pub fn lines(self, report: &Report, width: usize, ctx: &Ctx) -> Vec<Line<'static>> {
         type ShellCard = fn(&ShellReport, usize, &Ctx) -> Vec<Line<'static>>;
@@ -217,7 +231,7 @@ impl Card {
             (Some(c), Some(a)) => card(c, a, width, ctx),
             _ => Vec::new(),
         };
-        let lines = match self {
+        let mut lines = match self {
             Card::Intro => summary::intro(report, width, ctx),
             Card::AgentIntro => agent(agents::intro),
             Card::Tokens => agent(agents::tokens),
@@ -240,6 +254,12 @@ impl Card {
             Card::Outro => summary::outro(report, width, ctx),
             Card::Notes => summary::notes_card(report, width, ctx),
         };
+        if self.is_about_agents()
+            && !lines.is_empty()
+            && let Some(a) = &report.agents
+        {
+            lines.extend(agents::retention_footer(a, ctx));
+        }
         lines
             .into_iter()
             .flat_map(|line| fit(line, width))

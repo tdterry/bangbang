@@ -38,6 +38,7 @@ $ bangbang --json      # print the raw stats
 | CLI | **`clap`** (derive) | Flags, `--help`, shell completions via `clap_complete`. |
 | Time | **`jiff`** | Time zones done right (time-of-day stats must use local time). `chrono` is the more common fallback. |
 | SQLite (atuin, nushell) | **`rusqlite`** with the `bundled` feature | Bundles SQLite's C source, so each platform needs a C compiler at build time. The native CI runners have one. |
+| zstd (Codex's compressed transcripts) | **`ruzstd`** | A decoder in pure Rust, so no C compiler is needed, unlike the `zstd` crate, which builds libzstd. |
 | Paths | **`etcetera`** or `dirs` | XDG on Linux, `%APPDATA%` on Windows, `~/Library` on macOS. |
 | Serialization | **`serde`** + `serde_json` | `--json` output. |
 | Errors | **`anyhow`** (binary) + **`thiserror`** (parser errors) | Common Rust pairing. |
@@ -251,7 +252,7 @@ The key boundary: **`stats` knows nothing about rendering, and `render` knows no
 - Done: `src/agents/` finds Claude Code (`$CLAUDE_CONFIG_DIR` or `~/.claude`, top-level session files only; subagent files belong to their session) and Codex (`$CODEX_HOME` or `~/.codex`) logs and counts sessions by file time. `src/scan.rs` describes each source and resolves choices: saved answer, else shell yes / agents no, then `--only`. `src/config.rs` keeps answers keyed by `kind:canonical-path` (`$BANGBANG_CONFIG` overrides the location; on macOS it's `~/.config`, not Application Support). `render/checklist.rs` is a key/draw state machine like the slideshow. The year moved into the card context so the JSON doesn't repeat it. `tests/sources.rs` runs the binary against a fake home.
 
 **M8 — Claude Code logs, tokens, and cost** ✅ done 2026-12-10
-- Claude Code deletes transcripts after `cleanupPeriodDays` (30 by default), so a default setup only covers the last few weeks. Say so on the agent cards and in Notes, with the setting to change (`"cleanupPeriodDays"` in `~/.claude/settings.json`) so next year's recap is complete.
+- Claude Code deletes transcripts after `cleanupPeriodDays` (30 by default), so a default setup only covers the last few weeks. Say so on the agent cards and in Notes, with the setting to change (`"cleanupPeriodDays"` in `~/.claude/settings.json`) so next year's recap is complete. (Notes from M8; the foot of every agent card since 2026-12-11.)
 - Streaming JSONL parser for sessions and subagent transcripts; lenient about unknown line types.
 - Usage deduplicated by API message/request ID and line `uuid`; tokens by kind and model.
 - `assets/pricing.toml` from public list prices, with `as_of` date and source URLs; dollar cost per model; unknown models counted in tokens, not dollars.
@@ -276,6 +277,7 @@ The key boundary: **`stats` knows nothing about rendering, and `render` knows no
   - `codex::read_rollouts` reads `sessions/**/rollout-*.jsonl`; the index now only fills in sessions whose transcript wasn't read. Usage, prompts, tool calls, and commands are keyed by response, item, and call ID, so a forked session's copied lines count once.
   - `agents/opencode.rs` reads `session_v2`, `session_message`, and `session_part`. Subagents' sessions (`parent_id` set) count toward tools, commands, and tokens, but their user messages are the parent agent's task, so they aren't scored as prompts. Tokens come from assistant messages; the session row's totals are a little higher (a call that writes the title, probably), and aren't used.
   - Models without a listed price are named when they're OpenAI's (`GPT-6-Luna`), else "Other models". When nothing was priced, the token card says "not priced" instead of "$0.00" and lists models by tokens; per-session and per-prompt averages only count agents with priced responses.
+  - Also 2026-12-11, from Codex's source: archived sessions (`archived_sessions/`, flat) and compressed transcripts (`rollout-*.jsonl.zst`, plain zstd, written for any rollout untouched for 7 days, archived or not) are read, decompressed with `ruzstd`. When a session is resumed Codex decompresses it again, so if both copies exist the plain one wins, and transcripts are matched to the index without `.zst`, since its `rollout_path` may still name the `.jsonl`. Checked by compressing a copy of the real session: the same counts.
   - Not yet for Codex or opencode (not seen in the sample sessions): interruptions, denials, compactions, subagents in Codex, and older formats (Codex's `user_message` events, opencode's `session`/`message`/`part` tables and JSON storage).
 - Waiting on data (checked 2026-12-11): Gemini CLI, Cursor, and Copilot CLI had no logs to check the formats against.
 
@@ -315,10 +317,23 @@ The key boundary: **`stats` knows nothing about rendering, and `render` knows no
 | Claude Code | `~/.claude/projects/<encoded cwd>/<session>.jsonl`, subagents in `<session>/subagents/*.jsonl` and workflow agents in `<session>/subagents/workflows/<run>/*.jsonl` | Read since M8. Verified 2026-12-10 against real logs |
 | Codex CLI | `$CODEX_HOME/sessions/YYYY/MM/DD/rollout-*.jsonl` (default `~/.codex`), indexed in `$CODEX_HOME/state_<n>.sqlite` | Read since M11. Transcripts verified 2026-12-11 on Codex 0.162; the index (sessions, model, total tokens) covers sessions whose transcripts are gone. `thread_history_1.sqlite` only indexes into the rollouts |
 | opencode | `$XDG_DATA_HOME/opencode/opencode.db` (default `~/.local/share`): `session_v2`, `session_message`, `session_part` | Read since M11, verified 2026-12-11 on opencode 2.5.1. The older `session`, `message`, `part` tables were empty |
-| Gemini CLI | `~/.gemini/tmp/<project hash>/` | To verify |
-| Cursor | the editor's SQLite state database | To verify; token usage may not be stored locally |
-| Copilot CLI | under `~/.config/github-copilot` or similar | To verify |
+| Gemini CLI | `~/.gemini/tmp/<project hash>/chats/` (per its docs) | To verify |
+| Cursor | the editor's SQLite state database (`state.vscdb`); staff on the forum also mention `~/.cursor/projects/<workspace>/agent-transcripts/` | To verify; token usage may not be stored locally |
+| Copilot CLI | `~/.copilot/session-state/<session id>/` and a SQLite `~/.copilot/session-store.db` (per GitHub's docs; `$COPILOT_HOME` moves them) | To verify |
 | Aider | `.aider.chat.history.md` in each repo | Not discoverable without scanning repos; `--file` only |
+
+### How long each agent keeps its logs
+
+Checked 2026-12-11 in each tool's docs, and for Codex and opencode in the installed programs. When an agent's logs no longer reach the start of the year, every agent card and Notes say so, with the setting that keeps a year (`AgentReport::retention`, one entry per agent).
+
+| Agent | Keeps | To keep a year |
+|---|---|---|
+| Claude Code | 30 days by default (`cleanupPeriodDays`, minimum 1; `0` fails validation). Deleted in a sweep after a session starts | `"cleanupPeriodDays": 400` in `~/.claude/settings.json` |
+| Gemini CLI | 30 days by default (`general.sessionRetention`: `enabled` true, `maxAge` `"30d"`, optional `maxCount`, `minRetention` `"1d"`) | `"general": {"sessionRetention": {"maxAge": "400d"}}` in `~/.gemini/settings.json` (to verify when it's read) |
+| Codex CLI | Everything: 0.162 has no retention setting. It compresses rollouts untouched for a week to `rollout-*.jsonl.zst`, which bangbang reads | |
+| opencode | Everything: 2.5.1 has no retention setting or cleanup | |
+| Copilot CLI | Everything locally: the docs only describe deleting by hand (`/session`). Sessions sync to GitHub unless `remoteExport` is `false` | |
+| Cursor | No automatic expiry, according to staff on the forum, though updates have lost history | |
 
 Claude Code facts seen on 2026-12-10 (the format changes often, so parse leniently):
 - Many line types: `user`, `assistant`, `system`, `attachment`, `api-request`, `ai-title`, `mode`, `permission-mode`, and more. Unknown types are skipped.
