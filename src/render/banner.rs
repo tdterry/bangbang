@@ -80,14 +80,48 @@ pub fn gradient(text: &str, stops: &[super::theme::Rgb], bold: bool) -> Vec<Span
 /// Renders `text` in FIGlet's standard font, or `None` if it would be wider than `width`.
 pub fn figlet(text: &str, width: usize) -> Option<Vec<String>> {
     let font = FIGlet::standard().ok()?;
-    let figure = font.convert(text)?.as_str();
-    let lines: Vec<String> = figure.lines().map(|l| l.trim_end().to_string()).collect();
-    // Drop blank lines FIGlet pads with, so the art sits tight.
-    let first = lines.iter().position(|l| !l.trim().is_empty())?;
-    let last = lines.iter().rposition(|l| !l.trim().is_empty())?;
-    let lines = lines[first..=last].to_vec();
-    let widest = lines.iter().map(|l| l.chars().count()).max()?;
-    (widest <= width).then_some(lines)
+    let rows = art(&font, text, width)?;
+    tight(rows)
+}
+
+/// Like [`figlet`], but text too wide for one line of art breaks between words onto more,
+/// as the `figlet` command wraps. `None` if a single word is still too wide.
+pub fn figlet_wrapped(text: &str, width: usize) -> Option<Vec<String>> {
+    let font = FIGlet::standard().ok()?;
+    let mut lines: Vec<String> = Vec::new();
+    for word in text.split_whitespace() {
+        match lines.last_mut() {
+            Some(line) if art(&font, &format!("{line} {word}"), width).is_some() => {
+                line.push(' ');
+                line.push_str(word);
+            }
+            _ => lines.push(word.to_string()),
+        }
+    }
+    let mut rows = Vec::new();
+    for line in lines {
+        rows.extend(art(&font, &line, width)?);
+    }
+    tight(rows)
+}
+
+/// The rows of `text` in `font`, every row FIGlet gives, or `None` if wider than `width`.
+fn art(font: &FIGlet, text: &str, width: usize) -> Option<Vec<String>> {
+    let figure = font.convert(text)?;
+    let rows: Vec<String> = figure
+        .as_str()
+        .lines()
+        .map(|l| l.trim_end().to_string())
+        .collect();
+    let widest = rows.iter().map(|l| l.chars().count()).max()?;
+    (widest <= width).then_some(rows)
+}
+
+/// Drops the blank rows FIGlet pads with above and below, so the art sits tight.
+fn tight(rows: Vec<String>) -> Option<Vec<String>> {
+    let first = rows.iter().position(|l| !l.trim().is_empty())?;
+    let last = rows.iter().rposition(|l| !l.trim().is_empty())?;
+    Some(rows[first..=last].to_vec())
 }
 
 /// The banner lines for `year`, laid out to fit `width` columns.
@@ -190,5 +224,42 @@ mod tests {
         assert!(art.len() >= 4);
         assert!(art.iter().all(|l| l.is_ascii()));
         assert!(figlet("a-very-long-program-name", 20).is_none());
+    }
+
+    fn widest(art: &[String]) -> usize {
+        art.iter().map(|l| width(l)).max().unwrap()
+    }
+
+    #[test]
+    fn figlet_wrapped_stays_on_one_line_when_it_fits() {
+        assert_eq!(
+            figlet_wrapped("The Polyglot", 78),
+            figlet("The Polyglot", 78)
+        );
+    }
+
+    #[test]
+    fn figlet_wrapped_breaks_between_words() {
+        // One line of art is 79 wide: one column too many for a card.
+        assert!(figlet("The Containerizer", 78).is_none());
+        let art = figlet_wrapped("The Containerizer", 78).unwrap();
+        assert!(widest(&art) <= 78);
+        let the = figlet("The", 78).unwrap();
+        // "The" on its own line, then a blank descender row, then "Containerizer".
+        assert_eq!(art[..the.len()], the[..]);
+        assert!(art[the.len()].is_empty());
+        assert!(art.ends_with(&figlet("Containerizer", 78).unwrap()));
+    }
+
+    #[test]
+    fn figlet_wrapped_fills_lines_greedily() {
+        let art = figlet_wrapped("The Cloud Whisperer", 78).unwrap();
+        assert!(art.starts_with(&figlet("The Cloud", 78).unwrap()));
+        assert!(art.ends_with(&figlet("Whisperer", 78).unwrap()));
+    }
+
+    #[test]
+    fn figlet_wrapped_gives_up_when_a_word_is_too_wide() {
+        assert!(figlet_wrapped("The Containerizer", 59).is_none());
     }
 }
