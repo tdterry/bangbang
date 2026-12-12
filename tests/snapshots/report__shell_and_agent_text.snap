@@ -1,0 +1,299 @@
+---
+source: tests/report.rs
+expression: "plain_text(&report, 80)"
+---
+╭ !! 2026 AT A GLANCE ─────────────────────────────────────────────────────────╮
+│                                                                              │
+│ $ !!                                                                         │
+│ bangbang --year 2026                                                         │
+│                                                                              │
+│ ██╗██╗██████╗  █████╗ ███╗   ██╗ ██████╗ ██████╗  █████╗ ███╗   ██╗ ██████╗  │
+│ ██║██║██╔══██╗██╔══██╗████╗  ██║██╔════╝ ██╔══██╗██╔══██╗████╗  ██║██╔════╝  │
+│ ██║██║██████╔╝███████║██╔██╗ ██║██║  ███╗██████╔╝███████║██╔██╗ ██║██║  ███╗ │
+│ ╚═╝╚═╝██╔══██╗██╔══██║██║╚██╗██║██║   ██║██╔══██╗██╔══██║██║╚██╗██║██║   ██║ │
+│ ██╗██╗██████╔╝██║  ██║██║ ╚████║╚██████╔╝██████╔╝██║  ██║██║ ╚████║╚██████╔╝ │
+│ ╚═╝╚═╝╚═════╝ ╚═╝  ╚═╝╚═╝  ╚═══╝ ╚═════╝ ╚═════╝ ╚═╝  ╚═╝╚═╝  ╚═══╝ ╚═════╝  │
+│                                                                              │
+│ your 2026 in the shell, re-run.                                              │
+│                                                                              │
+│ 18 commands · 14 different programs                                          │
+│ Jan 1 → Nov 30                                                               │
+│                                                                              │
+│ 2 coding-agent sessions · 5 prompts                                          │
+│ 2.1M tokens · $1.45 at API list prices                                       │
+│ zsh          ~/tests/fixtures/zsh_history  18 commands                       │
+│ Claude Code  ~/tests/fixtures/claude/projects  2 sessions                    │
+│                                                                              │
+╰──────────────────────────────────────────────────────────────────────────────╯
+
+╭ !! YOUR #1 COMMAND ──────────────────────────────────────────────────────────╮
+│                                                                              │
+│                              Your #1 command was                             │
+│                                                                              │
+│                                        _ _                                   │
+│                                   __ _(_) |_                                 │
+│                                  / _` | | __|                                │
+│                                 | (_| | | |_                                 │
+│                                  \__, |_|\__|                                │
+│                                  |___/                                       │
+│                                                                              │
+│               7 runs · 30.4% of everything you ran · 0.9 a day               │
+│                                                                              │
+│                              Commit to the bit.                              │
+│                                                                              │
+╰──────────────────────────────────────────────────────────────────────────────╯
+
+╭ !! TOP COMMANDS ─────────────────────────────────────────────────────────────╮
+│                                                                              │
+│  1 git     ████████████████████████  7  30.4%                                │
+│  2 cargo   ██████████▍               3  13.0%                                │
+│  3 apt     ██████▉                   2   8.7%                                │
+│  4 cd      ███▌                      1   4.3%                                │
+│  5 docker  ███▌                      1   4.3%                                │
+│                                                                              │
+╰──────────────────────────────────────────────────────────────────────────────╯
+
+╭ !! TOP SUBCOMMANDS ──────────────────────────────────────────────────────────╮
+│                                                                              │
+│  1 git status   ████████████████████████  4  57.1% of git                    │
+│  2 apt update   ██████                    1  50.0% of apt                    │
+│  3 apt upgrade  ██████                    1  50.0% of apt                    │
+│  4 cargo build  ██████                    1  33.3% of cargo                  │
+│  5 cargo run    ██████                    1  33.3% of cargo                  │
+│                                                                              │
+╰──────────────────────────────────────────────────────────────────────────────╯
+
+╭ !! WHEN YOU TYPE ────────────────────────────────────────────────────────────╮
+│                                                                              │
+│      midnight    6am         noon        6pm                                 │
+│  Mon ▒▒· ▓▓· · · · · · · · · · · ▓▓· · · · · · · · ·                         │
+│  Tue · · · · · · · · · · · · · · · · · · · · · · · ██                        │
+│  Wed · · · · · · · · · · · · · · · · · · · · · · · ·                         │
+│  Thu · · · · · · · · · · · · ██· · · · · · · ▓▓· · ·                         │
+│  Fri · · · · · · · · · · · · ▓▓· · · · · · · · · · ·                         │
+│  Sat · · · · · · · · · · · · · · · · · ▓▓· · · · · ·                         │
+│  Sun · · · · · · · · · · · · · · · · · · · · · · · ·                         │
+│                                                                              │
+│  Night Owl                                                                   │
+│  17.6% of your commands came after midnight, 0.0% before 9am.                │
+│  Busiest hour noon, busiest day Monday.                                      │
+│                                                                              │
+╰──────────────────────────────────────────────────────────────────────────────╯
+
+╭ !! YOUR YEAR ────────────────────────────────────────────────────────────────╮
+│                                                                              │
+│  ███                                                                         │
+│  ███     ▄▄▄                                                                 │
+│  ███ ▅▅▅ ███     ▅▅▅     ▅▅▅     ▅▅▅                                         │
+│  ███ ███ ███     ███     ███     ███     ▇▇▇                                 │
+│  Jan Feb Mar Apr May Jun Jul Aug Sep Oct Nov Dec                             │
+│                                                                              │
+│  Peak month: January, 5 commands.                                            │
+│                                                                              │
+╰──────────────────────────────────────────────────────────────────────────────╯
+
+╭ !! BIG DAYS ─────────────────────────────────────────────────────────────────╮
+│                                                                              │
+│  Your busiest day was                                                        │
+│                                                                              │
+│       _               _                                                      │
+│      | | __ _ _ __   / |                                                     │
+│   _  | |/ _` | '_ \  | |                                                     │
+│  | |_| | (_| | | | | | |                                                     │
+│   \___/ \__,_|_| |_| |_|                                                     │
+│  Thursday · 3 commands, mostly git                                           │
+│                                                                              │
+│  Longest streak: 2 days (Jan 1 → Jan 2)                                      │
+│  ■■                                                                          │
+│                                                                              │
+│  You opened a shell on 8 different days.                                     │
+│                                                                              │
+╰──────────────────────────────────────────────────────────────────────────────╯
+
+╭ !! HABITS ───────────────────────────────────────────────────────────────────╮
+│                                                                              │
+│  Weekend Tinkerer                                                            │
+│  ████████████████████████████████████████████████                            │
+│  88% on weekdays · 12% on weekends                                           │
+│                                                                              │
+│  Longest waits                                                               │
+│  git add  2.0s                                                               │
+│                                                                              │
+╰──────────────────────────────────────────────────────────────────────────────╯
+
+╭ !! PIPES ────────────────────────────────────────────────────────────────────╮
+│                                                                              │
+│  2 commands with a pipe · up to 1 in one                                     │
+│                                                                              │
+│  What you pipe into                                                          │
+│  1 grep  ████████████████████████  1  50.0%                                  │
+│  2 tee   ████████████████████████  1  50.0%                                  │
+│                                                                              │
+╰──────────────────────────────────────────────────────────────────────────────╯
+
+╭ !! YOU AND CLAUDE CODE ──────────────────────────────────────────────────────╮
+│                                                                              │
+│  2 sessions · 31 minutes together                                            │
+│  5 prompts from you · 1 subagent                                             │
+│                                                                              │
+│  Longest session  21 minutes, Mar 31                                         │
+│  Busiest hour     11pm on Tuesdays                                           │
+│  Favorite model   Claude Fable 5.2 (33% of replies)                          │
+│                                                                              │
+│  It told you “You're absolutely right” once.                                 │
+│  It apologized twice.                                                        │
+│                                                                              │
+╰──────────────────────────────────────────────────────────────────────────────╯
+
+╭ !! TOKENS & COST ────────────────────────────────────────────────────────────╮
+│                                                                              │
+│  2.1M tokens · $1.45 at API list prices                                      │
+│                                                                              │
+│  Cache reads   ████████████████████████  2M                                  │
+│  Cache writes  █▌                        123K                                │
+│  Output        ▏                         4.9K                                │
+│  Input         ▏                         120                                 │
+│                                                                              │
+│  Claude Fable 5.2  ████████████████████████  $1.01                           │
+│  Claude Opus 5.5   ██████████▌               $0.44                           │
+│  Claude Haiku 5.5                            <$0.01                          │
+│  Other models      1.4K tokens, no listed price                              │
+│                                                                              │
+│  About $0.72 a session, $0.29 a prompt.                                      │
+│                                                                              │
+╰──────────────────────────────────────────────────────────────────────────────╯
+
+╭ !! CLAUDE CODE'S TOOLBOX ────────────────────────────────────────────────────╮
+│                                                                              │
+│  14 tool calls                                                               │
+│                                                                              │
+│  1 Bash   ████████████████████████  7  50.0%                                 │
+│  2 Edit   ██████▉                   2  14.3%                                 │
+│  3 Agent  ███▌                      1   7.1%                                 │
+│  4 Glob   ███▌                      1   7.1%                                 │
+│  5 Grep   ███▌                      1   7.1%                                 │
+│                                                                              │
+│  Claude Code launched 1 subagent and compacted its memory once.              │
+│                                                                              │
+╰──────────────────────────────────────────────────────────────────────────────╯
+
+╭ !! CLAUDE CODE'S TOP COMMANDS ───────────────────────────────────────────────╮
+│                                                                              │
+│  7 shell commands                                                            │
+│                                                                              │
+│  1 git    ████████████████████████  7  53.8%                                 │
+│  2 cargo  ██████▉                   2  15.4%                                 │
+│  3 head   ██████▉                   2  15.4%                                 │
+│  4 grep   ███▌                      1   7.7%                                 │
+│  5 tail   ███▌                      1   7.7%                                 │
+│                                                                              │
+│  Favorite subcommands                                                        │
+│  1 git commit   ████████████████████████  3  42.9% of git                    │
+│  2 cargo build  ████████                  1  50.0% of cargo                  │
+│  3 cargo test   ████████                  1  50.0% of cargo                  │
+│                                                                              │
+╰──────────────────────────────────────────────────────────────────────────────╯
+
+╭ !! YOU VS. CLAUDE CODE ──────────────────────────────────────────────────────╮
+│                                                                              │
+│  Jan 1 → Mar 31                                                              │
+│  You typed 7 commands. Claude Code ran 7.                                    │
+│                                                                              │
+│  Share of the programs each of you ran:                                      │
+│         you                              Claude Code                         │
+│  cargo  ████████████████████████ 30%     ████████████▍            15%        │
+│  grep   ████████                 10%     ██████▎                  8%         │
+│                                                                              │
+│  Commits: you 0 · Claude Code 3                                              │
+│  Claude Code made 100% of them.                                              │
+│                                                                              │
+╰──────────────────────────────────────────────────────────────────────────────╯
+
+╭ !! PAIR PROGRAMMING ─────────────────────────────────────────────────────────╮
+│                                                                              │
+│      midnight    6am         noon        6pm                                 │
+│  Mon · · ░░· · · · · · · · · · · · · · · · · · · · ·                         │
+│  Tue · · · · · · · · · · · · · · · · · · · · · · · ██                        │
+│  Wed · · · · · · · · · · · · · · · · · · · · · · · ·                         │
+│  Thu · · · · · · · · · · · · ▒▒▒▒· · · · · · · · · ·                         │
+│  Fri · · · · · · · · · · · · ░░· · · · · · · · · · ·                         │
+│  Sat · · · · · · · · · · · · · · · · · · · · · · · ·                         │
+│  Sun · · · · · · · · · · · · · · · · · · · · · · · ·                         │
+│                                                                              │
+│  ░░ you   ▒▒ Claude Code   ██ both                                           │
+│                                                                              │
+│  Tag team                                                                    │
+│  You worked side by side in 1 of the week's 168 hours; Claude Code kept      │
+│  going in 2 more.                                                            │
+│                                                                              │
+╰──────────────────────────────────────────────────────────────────────────────╯
+
+╭ !! THE ROBOT UPRISING ───────────────────────────────────────────────────────╮
+│                                                                              │
+│                     When the machines rise up, you'll be                     │
+│                                                                              │
+│        ___   ___   __    ___   __ _____ _____ ___ _____ _____         _      │
+│       ( _ ) / _ \ / /_  / _ \ / /|___  |___  / _ \___  |___ / _ __ __| |     │
+│       / _ \| | | | '_ \| | | | '_ \ / /   / / (_) | / /  |_ \| '__/ _` |     │
+│      | (_) | |_| | (_) | |_| | (_) / /   / /_\__, |/ /  ___) | | | (_| |     │
+│       \___( )___/ \___/ \___( )___/_/   /_/( ) /_//_/  |____/|_|  \__,_|     │
+│           |/                |/             |/                                │
+│                          in line, out of 8.1 billion                         │
+│                                                                              │
+│                                Honorary robot                                │
+│        When the machines take over, you're on the welcoming committee.       │
+│                                                                              │
+│  In your favor  2 pleases · 1 thank-you                                      │
+│  Against you    1 all-caps outburst · 1 interruption                         │
+│                                                                              │
+│  Later is safer. Based on counts from 5 prompts; none were kept.             │
+│                                                                              │
+╰──────────────────────────────────────────────────────────────────────────────╯
+
+╭ !! YOUR SHELL PERSONALITY ───────────────────────────────────────────────────╮
+│                                                                              │
+│  Your shell personality is                                                   │
+│                                                                              │
+│   _____ _             ____ _ _     _   _ _     _             _               │
+│  |_   _| |__   ___   / ___(_) |_  | | | (_)___| |_ ___  _ __(_) __ _ _ __    │
+│    | | | '_ \ / _ \ | |  _| | __| | |_| | / __| __/ _ \| '__| |/ _` | '_ \   │
+│    | | | | | |  __/ | |_| | | |_  |  _  | \__ \ || (_) | |  | | (_| | | | |  │
+│    |_| |_| |_|\___|  \____|_|\__| |_| |_|_|___/\__\___/|_|  |_|\__,_|_| |_|  │
+│                                                                              │
+│  You commit, you diff, you rebase. The past is never really past.            │
+│                                                                              │
+│  version control 33%                                                         │
+│  languages & builds 14%                                                      │
+│  package managers 14%                                                        │
+│  containers 10%                                                              │
+│                                                                              │
+╰──────────────────────────────────────────────────────────────────────────────╯
+
+╭ !! SEE YOU NEXT YEAR ────────────────────────────────────────────────────────╮
+│                                                                              │
+│  That was your 2026 in the shell, with help.                                 │
+│                                                                              │
+│  Commands        18 (14 programs)                                            │
+│  #1 command      git (7)                                                     │
+│  Personality     The Git Historian                                           │
+│  Rhythm          Night Owl                                                   │
+│  Peak month      January                                                     │
+│  Longest streak  2 days                                                      │
+│  Agent sessions  2 (31 minutes)                                              │
+│  Robot uprising  8,060,677,973rd in line                                     │
+│  Agent tokens    2.1M ($1.45)                                                │
+│                                                                              │
+│  $ !!   same time next year?                                                 │
+│                                                                              │
+╰──────────────────────────────────────────────────────────────────────────────╯
+
+╭ !! NOTES ────────────────────────────────────────────────────────────────────╮
+│                                                                              │
+│  · 1 command had no timestamp and took the time of the command before.       │
+│  · Dollar amounts are what the tokens would cost at Anthropic's API list     │
+│    prices as of Dec 10, 2026. Subscriptions and discounts aren't taken into  │
+│    account.                                                                  │
+│  · 1 response came from models without a listed price: their tokens are      │
+│    counted, their cost isn't.                                                │
+│                                                                              │
+╰──────────────────────────────────────────────────────────────────────────────╯

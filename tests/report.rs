@@ -3,10 +3,11 @@
 use std::path::{Path, PathBuf};
 use std::process::Command;
 
+use bangbang::agents::{self, AgentReport, pricing::Pricing};
 use bangbang::aliases::Aliases;
 use bangbang::render::{ColorLevel, ThemeName, text};
-use bangbang::sources::{self, History, Shell};
-use bangbang::stats::{self, Options, Report};
+use bangbang::sources::{self, History, Locations, Shell};
+use bangbang::stats::{self, Options, Report, ShellReport};
 use jiff::tz::TimeZone;
 
 fn fixture(name: &str) -> PathBuf {
@@ -24,7 +25,20 @@ fn report(files: &[(&str, Shell)], top: usize) -> Report {
     report_from(histories, top)
 }
 
-fn report_from(mut histories: Vec<History>, top: usize) -> Report {
+fn report_from(histories: Vec<History>, top: usize) -> Report {
+    Report {
+        year: 2026,
+        shell: Some(shell_report(histories, top, None)),
+        agents: None,
+        crossover: None,
+    }
+}
+
+fn shell_report(
+    mut histories: Vec<History>,
+    top: usize,
+    window: Option<(jiff::Timestamp, jiff::Timestamp)>,
+) -> ShellReport {
     sources::mark_duplicates(&mut histories);
     let aliases = Aliases::from_dump(&std::fs::read_to_string(fixture("aliases.txt")).unwrap());
     let mut report = stats::build(
@@ -36,6 +50,7 @@ fn report_from(mut histories: Vec<History>, top: usize) -> Report {
             top,
             home: Some(PathBuf::from(env!("CARGO_MANIFEST_DIR"))),
             command_exists: None,
+            window,
         },
     );
     // Snapshots use `/` so they match on Windows too.
@@ -43,6 +58,58 @@ fn report_from(mut histories: Vec<History>, top: usize) -> Report {
         source.path = source.path.replace('\\', "/");
     }
     report
+}
+
+/// The made-up Claude Code sessions in `fixtures/claude`.
+fn agent_report(top: usize) -> AgentReport {
+    let locations = Locations {
+        home: None,
+        config_dir: None,
+    };
+    let mut logs = agents::discover(&locations, |key| {
+        (key == "CLAUDE_CONFIG_DIR").then(|| fixture("claude").into())
+    });
+    for log in &mut logs {
+        log.sessions.sort_by(|a, b| a.path.cmp(&b.path));
+        for session in &mut log.sessions {
+            session.modified = None;
+        }
+    }
+    let home = PathBuf::from(env!("CARGO_MANIFEST_DIR"));
+    let mut report = agents::build(
+        &logs.iter().collect::<Vec<_>>(),
+        &agents::Options {
+            year: 2026,
+            tz: TimeZone::UTC,
+            home: Some(&home),
+            pricing: &Pricing::embedded(),
+            now: "2026-12-10T00:00:00Z".parse().unwrap(),
+            top,
+        },
+    );
+    for source in &mut report.sources {
+        source.path = source.path.replace('\\', "/");
+    }
+    report
+}
+
+/// Your zsh history and your coding agent, compared.
+fn combined_report(top: usize) -> Report {
+    let agents = agent_report(top);
+    let window = agents.transcript_span;
+    let history = sources::load(&fixture("zsh_history"), Shell::Zsh).unwrap();
+    let shell = shell_report(vec![history], top, window);
+    let crossover = stats::crossover::build(&shell, &agents);
+    Report {
+        year: 2026,
+        shell: Some(shell),
+        agents: Some(agents),
+        crossover,
+    }
+}
+
+fn shell(report: &Report) -> &ShellReport {
+    report.shell.as_ref().expect("a shell report")
 }
 
 /// An atuin database holding one command the zsh fixture also has, and one of its own.
@@ -100,6 +167,102 @@ fn zsh_and_bash_report() {
 }
 
 #[test]
+fn shell_and_agent_report() {
+    let report = combined_report(5);
+    insta::assert_snapshot!(
+        "shell_and_agent_json",
+        serde_json::to_string_pretty(&report).unwrap()
+    );
+    insta::assert_snapshot!("shell_and_agent_text", plain_text(&report, 80));
+}
+
+#[test]
+fn agent_report_keeps_what_was_said_private() {
+    let report = combined_report(10);
+    let all = format!(
+        "{}\n{}",
+        serde_json::to_string(&report).unwrap(),
+        plain_text(&report, 80)
+    );
+    // Prompts, replies, file paths, tool inputs, and integration names stay out.
+    for secret in [
+        "commit what I have",
+        "wrong branch",
+        "STILL BROKEN",
+        "Fixing it now",
+        "main.rs",
+        "TODO",
+        "tracker",
+        "create_issue",
+        "wip",
+        "look around",
+        "msg-",
+        "claude-future-9",
+    ] {
+        assert!(!all.contains(secret), "{secret:?} leaked into the report");
+    }
+}
+
+#[test]
+fn agents_alone_get_their_own_deck() {
+    use bangbang::render::cards::{Card, deck};
+    let both = combined_report(5);
+    let cards = deck(&both);
+    let agent_cards = [
+        Card::AgentIntro,
+        Card::Tokens,
+        Card::Toolbox,
+        Card::AgentCommands,
+        Card::YouVsAgent,
+        Card::PairProgramming,
+        Card::Uprising,
+    ];
+    for card in agent_cards {
+        assert!(cards.contains(&card), "{card:?} missing from {cards:?}");
+    }
+    // Agent cards come after the shell's, then the personality and the outro.
+    let at = |card| cards.iter().position(|c| *c == card).unwrap();
+    let last_shell_card = cards
+        .iter()
+        .rposition(|c| {
+            matches!(
+                c,
+                Card::NumberOne
+                    | Card::TopCommands
+                    | Card::TopSubcommands
+                    | Card::WhenYouType
+                    | Card::YourYear
+                    | Card::BigDays
+                    | Card::Habits
+                    | Card::Pipes
+                    | Card::Oops
+                    | Card::NewThisYear
+            )
+        })
+        .unwrap();
+    assert!(last_shell_card < at(Card::AgentIntro));
+    assert!(at(Card::PairProgramming) < at(Card::Uprising));
+    assert!(at(Card::Uprising) < at(Card::Personality));
+    assert!(at(Card::Personality) < at(Card::Outro));
+
+    let alone = Report {
+        year: 2026,
+        shell: None,
+        agents: Some(agent_report(5)),
+        crossover: None,
+    };
+    let cards = deck(&alone);
+    assert!(!cards.contains(&Card::YouVsAgent) && !cards.contains(&Card::NumberOne));
+    assert!(cards.contains(&Card::Toolbox) && cards.contains(&Card::Outro));
+    assert!(cards.contains(&Card::Uprising));
+    let text = plain_text(&alone, 80);
+    assert!(
+        text.contains("That was your 2026 with coding agents."),
+        "{text}"
+    );
+}
+
+#[test]
 fn narrow_terminal_uses_compact_layout() {
     let report = report(&[("zsh_history", Shell::Zsh)], 3);
     insta::assert_snapshot!("narrow_text", plain_text(&report, 60));
@@ -126,8 +289,9 @@ fn cli_prints_json_for_a_given_file() {
         String::from_utf8_lossy(&output.stderr)
     );
     let json: serde_json::Value = serde_json::from_slice(&output.stdout).unwrap();
-    assert_eq!(json["totals"]["commands"], 5);
-    assert_eq!(json["sources"][0]["shell"], "bash");
+    assert_eq!(json["shell"]["totals"]["commands"], 5);
+    assert_eq!(json["shell"]["sources"][0]["shell"], "bash");
+    assert!(json["agents"].is_null(), "--file reads shell history only");
 }
 
 #[test]
@@ -171,7 +335,7 @@ fn every_format_together() {
     );
 
     let report = report_from(histories, 12);
-    assert_eq!(report.data_quality.duplicates, 1);
+    assert_eq!(shell(&report).data_quality.duplicates, 1);
     insta::assert_snapshot!("every_format_text", plain_text(&report, 100));
 }
 
@@ -192,7 +356,7 @@ fn cli_reads_every_format_and_counts_shared_commands_once() {
     );
 
     let json: serde_json::Value = serde_json::from_slice(&output.stdout).unwrap();
-    let per_source: Vec<_> = json["sources"]
+    let per_source: Vec<_> = json["shell"]["sources"]
         .as_array()
         .unwrap()
         .iter()
@@ -214,7 +378,7 @@ fn cli_reads_every_format_and_counts_shared_commands_once() {
             ("atuin", 2),
         ]
     );
-    assert_eq!(json["data_quality"]["duplicates"], 1);
+    assert_eq!(json["shell"]["data_quality"]["duplicates"], 1);
 }
 
 #[test]
@@ -224,6 +388,13 @@ fn ascii_output_is_pure_ascii() {
     let odd: String = text.chars().filter(|c| !c.is_ascii()).collect();
     assert!(odd.is_empty(), "non-ASCII characters: {odd:?}");
     insta::assert_snapshot!("ascii_text", text);
+
+    let text = render_text(&combined_report(5), 80, true);
+    let odd: String = text.chars().filter(|c| !c.is_ascii()).collect();
+    assert!(
+        odd.is_empty(),
+        "non-ASCII characters in agent cards: {odd:?}"
+    );
 }
 
 #[test]
@@ -424,10 +595,7 @@ mod live {
 
     #[test]
     fn every_card_draws_at_odd_sizes() {
-        let report = report(
-            &[("zsh_history", Shell::Zsh), ("bash_history", Shell::Bash)],
-            10,
-        );
+        let report = combined_report(10);
         let tz = TimeZone::UTC;
         let mut app = App::new(&report, &options(&tz));
         for (w, h) in [(120, 50), (80, 24), (40, 12), (20, 5), (1, 1), (0, 0)] {
@@ -501,8 +669,8 @@ fn extras_cards() {
     std::fs::write(&path, extras_history()).unwrap();
     let mut report = report_from(vec![sources::load(&path, Shell::Zsh).unwrap()], 10);
     // The temp directory differs every run.
-    report.sources[0].path = "~/.zsh_history".into();
-    let e = &report.extras;
+    report.shell.as_mut().unwrap().sources[0].path = "~/.zsh_history".into();
+    let e = &shell(&report).extras;
 
     let pipes = e.pipes.as_ref().unwrap();
     assert_eq!((pipes.pipelines, pipes.most), (2, 3));

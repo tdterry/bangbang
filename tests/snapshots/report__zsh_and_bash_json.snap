@@ -4,443 +4,447 @@ expression: "serde_json::to_string_pretty(&report).unwrap()"
 ---
 {
   "year": 2026,
-  "sources": [
-    {
-      "shell": "zsh",
-      "path": "~/tests/fixtures/zsh_history",
-      "commands": 18,
-      "has_timestamps": true
-    },
-    {
-      "shell": "bash",
-      "path": "~/tests/fixtures/bash_history",
-      "commands": 5,
-      "has_timestamps": true
-    }
-  ],
-  "totals": {
-    "commands": 23,
-    "programs_run": 29,
-    "distinct_programs": 16
-  },
-  "first_command": "2026-01-01T12:00:00Z",
-  "last_command": "2026-11-30T00:53:20Z",
-  "top_programs": [
-    {
-      "name": "git",
-      "count": 7,
-      "percent": 24.1
-    },
-    {
-      "name": "cargo",
-      "count": 3,
-      "percent": 10.3
-    },
-    {
-      "name": "apt",
-      "count": 2,
-      "percent": 6.9
-    },
-    {
-      "name": "cd",
-      "count": 2,
-      "percent": 6.9
-    },
-    {
-      "name": "grep",
-      "count": 2,
-      "percent": 6.9
-    },
-    {
-      "name": "kubectl",
-      "count": 2,
-      "percent": 6.9
-    },
-    {
-      "name": "make",
-      "count": 2,
-      "percent": 6.9
-    },
-    {
-      "name": "docker",
-      "count": 1,
-      "percent": 3.4
-    },
-    {
-      "name": "echo",
-      "count": 1,
-      "percent": 3.4
-    },
-    {
-      "name": "gzip",
-      "count": 1,
-      "percent": 3.4
-    }
-  ],
-  "top_subcommands": [
-    {
-      "name": "git status",
-      "count": 4,
-      "percent": 57.1
-    },
-    {
-      "name": "kubectl get",
-      "count": 2,
-      "percent": 100.0
-    },
-    {
-      "name": "apt update",
-      "count": 1,
-      "percent": 50.0
-    },
-    {
-      "name": "apt upgrade",
-      "count": 1,
-      "percent": 50.0
-    },
-    {
-      "name": "cargo build",
-      "count": 1,
-      "percent": 33.3
-    },
-    {
-      "name": "cargo run",
-      "count": 1,
-      "percent": 33.3
-    },
-    {
-      "name": "cargo test",
-      "count": 1,
-      "percent": 33.3
-    },
-    {
-      "name": "docker compose up",
-      "count": 1,
-      "percent": 100.0
-    },
-    {
-      "name": "git add",
-      "count": 1,
-      "percent": 14.3
-    },
-    {
-      "name": "git commit",
-      "count": 1,
-      "percent": 14.3
-    }
-  ],
-  "time": {
-    "dated_commands": 21,
-    "heatmap": [
-      [
-        1,
-        0,
-        2,
-        0,
-        0,
-        0,
-        0,
-        0,
-        0,
-        0,
-        0,
-        0,
-        0,
-        0,
-        3,
-        0,
-        0,
-        0,
-        0,
-        0,
-        0,
-        0,
-        0,
-        0
-      ],
-      [
-        0,
-        0,
-        0,
-        0,
-        0,
-        0,
-        0,
-        0,
-        0,
-        0,
-        0,
-        0,
-        0,
-        0,
-        0,
-        0,
-        0,
-        0,
-        0,
-        0,
-        0,
-        0,
-        0,
-        3
-      ],
-      [
-        0,
-        0,
-        0,
-        0,
-        0,
-        0,
-        1,
-        0,
-        0,
-        0,
-        0,
-        0,
-        0,
-        0,
-        0,
-        0,
-        0,
-        0,
-        0,
-        0,
-        0,
-        0,
-        0,
-        0
-      ],
-      [
-        0,
-        0,
-        0,
-        0,
-        0,
-        0,
-        0,
-        0,
-        0,
-        0,
-        0,
-        0,
-        3,
-        0,
-        0,
-        0,
-        0,
-        0,
-        0,
-        0,
-        4,
-        0,
-        0,
-        0
-      ],
-      [
-        0,
-        0,
-        0,
-        0,
-        0,
-        0,
-        0,
-        0,
-        0,
-        0,
-        0,
-        0,
-        2,
-        0,
-        0,
-        0,
-        0,
-        0,
-        0,
-        0,
-        0,
-        0,
-        0,
-        0
-      ],
-      [
-        0,
-        0,
-        0,
-        0,
-        0,
-        0,
-        0,
-        0,
-        0,
-        0,
-        0,
-        0,
-        0,
-        0,
-        0,
-        0,
-        0,
-        2,
-        0,
-        0,
-        0,
-        0,
-        0,
-        0
-      ],
-      [
-        0,
-        0,
-        0,
-        0,
-        0,
-        0,
-        0,
-        0,
-        0,
-        0,
-        0,
-        0,
-        0,
-        0,
-        0,
-        0,
-        0,
-        0,
-        0,
-        0,
-        0,
-        0,
-        0,
-        0
-      ]
-    ],
-    "by_month": [
-      7,
-      3,
-      3,
-      0,
-      2,
-      0,
-      2,
-      0,
-      3,
-      0,
-      1,
-      0
-    ],
-    "peak_hour": 12,
-    "peak_weekday": 3,
-    "weekend_percent": 9.5,
-    "peak_month": 1,
-    "active_days": 9,
-    "busiest_day": {
-      "date": "2026-01-01",
-      "commands": 5,
-      "top_programs": [
-        {
-          "name": "git",
-          "count": 4,
-          "percent": 57.1
-        },
-        {
-          "name": "cd",
-          "count": 1,
-          "percent": 14.3
-        },
-        {
-          "name": "grep",
-          "count": 1,
-          "percent": 14.3
-        }
-      ]
-    },
-    "longest_streak": {
-      "days": 2,
-      "start": "2026-01-01",
-      "end": "2026-01-02"
-    },
-    "rhythm": {
-      "title": "Nine-to-Fiver",
-      "night_percent": 14.3,
-      "morning_percent": 4.8
-    }
-  },
-  "personality": {
-    "title": "The Git Historian",
-    "blurb": "You commit, you diff, you rebase. The past is never really past.",
-    "category": "version control",
-    "percent": 25.9,
-    "breakdown": [
+  "shell": {
+    "sources": [
       {
-        "name": "version control",
+        "shell": "zsh",
+        "path": "~/tests/fixtures/zsh_history",
+        "commands": 18,
+        "has_timestamps": true
+      },
+      {
+        "shell": "bash",
+        "path": "~/tests/fixtures/bash_history",
+        "commands": 5,
+        "has_timestamps": true
+      }
+    ],
+    "totals": {
+      "commands": 23,
+      "programs_run": 29,
+      "distinct_programs": 16
+    },
+    "first_command": "2026-01-01T12:00:00Z",
+    "last_command": "2026-11-30T00:53:20Z",
+    "top_programs": [
+      {
+        "name": "git",
         "count": 7,
-        "percent": 25.9
+        "percent": 24.1
       },
       {
-        "name": "languages & builds",
-        "count": 5,
-        "percent": 18.5
-      },
-      {
-        "name": "text & search",
-        "count": 4,
-        "percent": 14.8
-      },
-      {
-        "name": "containers",
+        "name": "cargo",
         "count": 3,
-        "percent": 11.1
+        "percent": 10.3
       },
       {
-        "name": "navigation",
-        "count": 3,
-        "percent": 11.1
-      }
-    ]
-  },
-  "extras": {
-    "pipes": {
-      "pipelines": 3,
-      "most": 1,
-      "into": [
-        {
-          "name": "grep",
-          "count": 2,
-          "percent": 66.7
-        },
-        {
-          "name": "tee",
-          "count": 1,
-          "percent": 33.3
-        }
-      ]
-    },
-    "typos": [],
-    "rage": null,
-    "failures": null,
-    "slowest": [
+        "name": "apt",
+        "count": 2,
+        "percent": 6.9
+      },
       {
-        "command": "git add",
-        "seconds": 2.0
+        "name": "cd",
+        "count": 2,
+        "percent": 6.9
+      },
+      {
+        "name": "grep",
+        "count": 2,
+        "percent": 6.9
+      },
+      {
+        "name": "kubectl",
+        "count": 2,
+        "percent": 6.9
+      },
+      {
+        "name": "make",
+        "count": 2,
+        "percent": 6.9
+      },
+      {
+        "name": "docker",
+        "count": 1,
+        "percent": 3.4
+      },
+      {
+        "name": "echo",
+        "count": 1,
+        "percent": 3.4
+      },
+      {
+        "name": "gzip",
+        "count": 1,
+        "percent": 3.4
       }
     ],
-    "newcomers": [],
-    "abandoned": [],
-    "editors": [
+    "top_subcommands": [
       {
-        "name": "vim",
+        "name": "git status",
+        "count": 4,
+        "percent": 57.1
+      },
+      {
+        "name": "kubectl get",
+        "count": 2,
+        "percent": 100.0
+      },
+      {
+        "name": "apt update",
+        "count": 1,
+        "percent": 50.0
+      },
+      {
+        "name": "apt upgrade",
+        "count": 1,
+        "percent": 50.0
+      },
+      {
+        "name": "cargo build",
+        "count": 1,
+        "percent": 33.3
+      },
+      {
+        "name": "cargo run",
+        "count": 1,
+        "percent": 33.3
+      },
+      {
+        "name": "cargo test",
+        "count": 1,
+        "percent": 33.3
+      },
+      {
+        "name": "docker compose up",
         "count": 1,
         "percent": 100.0
+      },
+      {
+        "name": "git add",
+        "count": 1,
+        "percent": 14.3
+      },
+      {
+        "name": "git commit",
+        "count": 1,
+        "percent": 14.3
       }
-    ]
+    ],
+    "time": {
+      "dated_commands": 21,
+      "heatmap": [
+        [
+          1,
+          0,
+          2,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          3,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0
+        ],
+        [
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          3
+        ],
+        [
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          1,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0
+        ],
+        [
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          3,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          4,
+          0,
+          0,
+          0
+        ],
+        [
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          2,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0
+        ],
+        [
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          2,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0
+        ],
+        [
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0
+        ]
+      ],
+      "by_month": [
+        7,
+        3,
+        3,
+        0,
+        2,
+        0,
+        2,
+        0,
+        3,
+        0,
+        1,
+        0
+      ],
+      "peak_hour": 12,
+      "peak_weekday": 3,
+      "weekend_percent": 9.5,
+      "peak_month": 1,
+      "active_days": 9,
+      "busiest_day": {
+        "date": "2026-01-01",
+        "commands": 5,
+        "top_programs": [
+          {
+            "name": "git",
+            "count": 4,
+            "percent": 57.1
+          },
+          {
+            "name": "cd",
+            "count": 1,
+            "percent": 14.3
+          },
+          {
+            "name": "grep",
+            "count": 1,
+            "percent": 14.3
+          }
+        ]
+      },
+      "longest_streak": {
+        "days": 2,
+        "start": "2026-01-01",
+        "end": "2026-01-02"
+      },
+      "rhythm": {
+        "title": "Nine-to-Fiver",
+        "night_percent": 14.3,
+        "morning_percent": 4.8
+      }
+    },
+    "personality": {
+      "title": "The Git Historian",
+      "blurb": "You commit, you diff, you rebase. The past is never really past.",
+      "category": "version control",
+      "percent": 25.9,
+      "breakdown": [
+        {
+          "name": "version control",
+          "count": 7,
+          "percent": 25.9
+        },
+        {
+          "name": "languages & builds",
+          "count": 5,
+          "percent": 18.5
+        },
+        {
+          "name": "text & search",
+          "count": 4,
+          "percent": 14.8
+        },
+        {
+          "name": "containers",
+          "count": 3,
+          "percent": 11.1
+        },
+        {
+          "name": "navigation",
+          "count": 3,
+          "percent": 11.1
+        }
+      ]
+    },
+    "extras": {
+      "pipes": {
+        "pipelines": 3,
+        "most": 1,
+        "into": [
+          {
+            "name": "grep",
+            "count": 2,
+            "percent": 66.7
+          },
+          {
+            "name": "tee",
+            "count": 1,
+            "percent": 33.3
+          }
+        ]
+      },
+      "typos": [],
+      "rage": null,
+      "failures": null,
+      "slowest": [
+        {
+          "command": "git add",
+          "seconds": 2.0
+        }
+      ],
+      "newcomers": [],
+      "abandoned": [],
+      "editors": [
+        {
+          "name": "vim",
+          "count": 1,
+          "percent": 100.0
+        }
+      ]
+    },
+    "data_quality": {
+      "dated": 21,
+      "inferred": 2,
+      "undated_included": 0,
+      "undated_skipped": 1,
+      "other_years": 1,
+      "duplicates": 0
+    }
   },
-  "data_quality": {
-    "dated": 21,
-    "inferred": 2,
-    "undated_included": 0,
-    "undated_skipped": 1,
-    "other_years": 1,
-    "duplicates": 0
-  }
+  "agents": null,
+  "crossover": null
 }

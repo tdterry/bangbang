@@ -3,11 +3,11 @@
 use ratatui::style::Modifier;
 use ratatui::text::{Line, Span};
 
-use super::{Ctx, bar, truncate};
+use super::{Ctx, bar, plural_s, truncate};
 use crate::render::banner::{figlet, gradient};
 use crate::render::theme::along;
 use crate::render::thousands;
-use crate::stats::{Ranked, Report, category_of};
+use crate::stats::{Ranked, ShellReport, category_of};
 
 const BAR_WIDTH: usize = 24;
 const NAME_WIDTH: usize = 22;
@@ -78,11 +78,11 @@ pub(super) fn ranking(
         .collect()
 }
 
-pub(super) fn top_commands(report: &Report, width: usize, ctx: &Ctx) -> Vec<Line<'static>> {
+pub(super) fn top_commands(report: &ShellReport, width: usize, ctx: &Ctx) -> Vec<Line<'static>> {
     ranking(&report.top_programs, width, Names::Programs, ctx)
 }
 
-pub(super) fn top_subcommands(report: &Report, width: usize, ctx: &Ctx) -> Vec<Line<'static>> {
+pub(super) fn top_subcommands(report: &ShellReport, width: usize, ctx: &Ctx) -> Vec<Line<'static>> {
     ranking(&report.top_subcommands, width, Names::Subcommands, ctx)
 }
 
@@ -144,7 +144,7 @@ fn joke(program: &str) -> &'static str {
         .map_or("Muscle memory, perfected.", |(_, j)| j)
 }
 
-pub(super) fn number_one(report: &Report, width: usize, ctx: &Ctx) -> Vec<Line<'static>> {
+pub(super) fn number_one(report: &ShellReport, width: usize, ctx: &Ctx) -> Vec<Line<'static>> {
     let Some(top) = report.top_programs.first() else {
         return Vec::new();
     };
@@ -184,7 +184,7 @@ pub(super) fn number_one(report: &Report, width: usize, ctx: &Ctx) -> Vec<Line<'
                 thousands(ctx.tween(top.count)),
                 ctx.strong(ctx.theme.accent),
             ),
-            Span::styled(" runs", ctx.text()),
+            Span::styled(format!(" run{}", plural_s(top.count)), ctx.text()),
         ],
         vec![
             Span::styled(

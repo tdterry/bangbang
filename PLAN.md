@@ -38,6 +38,7 @@ $ bangbang --json      # print the raw stats
 | CLI | **`clap`** (derive) | Flags, `--help`, shell completions via `clap_complete`. |
 | Time | **`jiff`** | Time zones done right (time-of-day stats must use local time). `chrono` is the more common fallback. |
 | SQLite (atuin, nushell) | **`rusqlite`** with the `bundled` feature | Bundles SQLite's C source, so each platform needs a C compiler at build time. The native CI runners have one. |
+| zstd (Codex's compressed transcripts) | **`ruzstd`** | A decoder in pure Rust, so no C compiler is needed, unlike the `zstd` crate, which builds libzstd. |
 | Paths | **`etcetera`** or `dirs` | XDG on Linux, `%APPDATA%` on Windows, `~/Library` on macOS. |
 | Serialization | **`serde`** + `serde_json` | `--json` output. |
 | Errors | **`anyhow`** (binary) + **`thiserror`** (parser errors) | Common Rust pairing. |
@@ -186,7 +187,7 @@ bangbang/
 │   ├── aliases.rs                  # aliases and wrapper functions from rc files
 │   ├── cmdparse.rs                 # tokenizer, wrappers, subcommands, alias expansion
 │   ├── stats/                      # pure functions over parsed entries
-│   │   └── mod.rs  time.rs  personality.rs  extras.rs
+│   │   └── mod.rs  time.rs  personality.rs  extras.rs  crossover.rs
 │   └── render/
 │       ├── cards/                  # one function per card → styled lines
 │       ├── live.rs                 # slideshow state machine + crossterm loop
@@ -242,29 +243,43 @@ The key boundary: **`stats` knows nothing about rendering, and `render` knows no
 - `dist`: darwin/linux/windows × x86_64/aarch64, Homebrew tap, shell + PowerShell installers, MSI. Publish to crates.io for `cargo install`.
 - README with an asciinema/VHS recording (VHS or `asciinema` + `agg` can script the demo GIF).
 
-**M7 — Choose sources** (see §12)
+**M7 — Choose sources** (see §12) ✅ done 2026-12-10
 - Scan for every shell history and agent log; summarize each (entries or sessions, date range).
 - First interactive run: a ratatui checklist of found sources; save choices to `~/.config/bangbang/config.toml` (`%APPDATA%\bangbang\` on Windows). Later runs reuse them and ask only about newly found sources.
 - `bangbang setup` re-runs the checklist; `--only shell|agents` filters for one run; `--file` keeps working.
 - Never prompt when not interactive (piped, `--json`): use saved choices, else shell history only.
 - Split `Report` into `shell` and `agents` sections (JSON schema change).
+- Done: `src/agents/` finds Claude Code (`$CLAUDE_CONFIG_DIR` or `~/.claude`, top-level session files only; subagent files belong to their session) and Codex (`$CODEX_HOME` or `~/.codex`) logs and counts sessions by file time. `src/scan.rs` describes each source and resolves choices: saved answer, else shell yes / agents no, then `--only`. `src/config.rs` keeps answers keyed by `kind:canonical-path` (`$BANGBANG_CONFIG` overrides the location; on macOS it's `~/.config`, not Application Support). `render/checklist.rs` is a key/draw state machine like the slideshow. The year moved into the card context so the JSON doesn't repeat it. `tests/sources.rs` runs the binary against a fake home.
 
-**M8 — Claude Code logs, tokens, and cost**
+**M8 — Claude Code logs, tokens, and cost** ✅ done 2026-12-10
+- Claude Code deletes transcripts after `cleanupPeriodDays` (30 by default), so a default setup only covers the last few weeks. Say so on the agent cards and in Notes, with the setting to change (`"cleanupPeriodDays"` in `~/.claude/settings.json`) so next year's recap is complete. (Notes from M8; the foot of every agent card since 2026-12-11.)
 - Streaming JSONL parser for sessions and subagent transcripts; lenient about unknown line types.
 - Usage deduplicated by API message/request ID and line `uuid`; tokens by kind and model.
 - `assets/pricing.toml` from public list prices, with `as_of` date and source URLs; dollar cost per model; unknown models counted in tokens, not dollars.
 - Prompt scoring into counters at parse time (feeds M10); typed prompts only.
-- Performance check against the real ~380 MB of logs on the dev machine.
+- Performance check against real logs, hundreds of MB.
+- Done: `src/agents/claude.rs` reads each session and every transcript under `<session>/subagents/` (workflow agents sit in `subagents/workflows/<run>/`) on a few threads, deserializing only the fields it needs and skipping lines it can't read. Usage is keyed by `message.id` (then `requestId`, then `uuid`) across all files, taking the largest value of each field, since streamed responses log a smaller output count first. Typed prompts: non-meta `user` lines in the main transcript with no tool result, `promptSource` absent or `typed`/`queued`, `origin.kind` absent or `human`; wrapper blocks starting with `<` are dropped. Scored on the first 2,000 characters outside code fences, then discarded. `src/agents/pricing.rs` prices each response (fast mode, Haiku 5.5's long-prompt tier, US-only inference, web searches). The intro shows sessions, prompts, tokens, and dollars; Notes explain list prices and Claude Code's retention. Checked against real logs: hundreds of MB in under a second, and totals match an independent Python count to the cent.
 
-**M9 — Agent cards**
+**M9 — Agent cards** ✅ done 2026-12-10
 - Agent intro, tokens & cost, the agent's toolbox, the agent's top commands, crossover cards (you vs. your agent), and the pair-programming heatmap.
 - Synthetic JSONL fixtures only; real transcripts never enter the repo.
+- Done: the transcript reader also collects tool calls (keyed by call ID, so replays count once), the Bash tool's commands (run through `cmdparse` in the worker, then dropped), compactions, active time (gaps over 15 minutes don't count), and the agent's "You're absolutely right"s and apologies. Tool names outside a fixed list become `MCP tools` or `Other tools`, so private integrations' names never show. `cmdparse` now skips here-document bodies, which agents write a lot of (`git commit -F - <<EOF`). Agents are built before the shell side so the shell can count the span the agent logs cover (`stats::Window`); `stats/crossover.rs` compares the two: shared programs by share of each side's runs, `git commit`s, and both heatmaps. Six cards in `render/cards/agents.rs`; the outro covers both sides. Attribution checked: none of the agent's commands appear in a real zsh history. Fixture: `tests/fixtures/claude/`, invented sessions.
 
-**M10 — Robot uprising**
+**M10 — Robot uprising** ✅ done 2026-12-10
 - The "position in line" card (§12) from local prompt counters; fixed tiers and messages, counts only.
+- Done: `src/agents/uprising.rs` turns the prompt counts into a standing from 0 to 1: per-prompt good (please, thanks, praise, apologies) minus weighted bad (insults ×3, profanity ×2, shouting, repeats ×½, interruptions ×¼, denials ×0.1), through a logistic curve (×20, so one please in ten prompts moves you from the middle to near the back). A nudge of up to ±1%, from an FNV hash of the counts, keeps similar people off the same spot while staying deterministic. Seven tiers from "Front of the line" to "Honorary robot". The card shows the place in FIGlet when it fits, the tier, and the nonzero counts on each side; the outro repeats the place. One result is pinned in a test so scoring changes are deliberate.
 
-**M11 — More agents**
+**M11 — More agents** (partly done: Codex's index 2026-12-10, Codex transcripts and opencode 2026-12-11; the rest waits on real data)
 - Codex CLI next, then Gemini CLI, Cursor, and Copilot CLI as their formats are verified on real data.
+- Done: `src/agents/codex.rs` reads Codex's thread index, `$CODEX_HOME/state_<n>.sqlite` (newest `n`), which outlives deleted transcripts: `rollout_path`, `created_at`, `updated_at`, `model`, and `tokens_used` from `threads`, for threads that used tokens (scripts running `codex exec` can leave thousands of zero-token threads). Titles, first messages, folders, and git columns are never selected. Tokens go in `Tokens::not_itemized` and aren't priced; OpenAI model IDs are shown by name (`GPT-5.4`), anything else as "Other models". The crossover cards now use `AgentReport::transcript_span`, the span of transcripts read in full, so an index-only agent can't stretch the comparison, and cards about tools and commands are named for the agents whose transcripts were read.
+- Done 2026-12-11, from one real session each (two prompts, a few shell commands), read for field names and counts only: Codex CLI 0.162 transcripts and opencode 2.5.1's database. Each format is described at the top of its module (`agents/codex.rs`, `agents/opencode.rs`).
+  - The shared pieces moved to `agents/mod.rs`: `Transcripts` (what one agent's transcripts add up to), the tool-name map (each agent's tools under Claude Code's names, e.g. Codex `exec` and opencode `shell` → Bash), `programs_in`, and `active_time`. `build` merges every agent's `Transcripts` the same way.
+  - `codex::read_rollouts` reads `sessions/**/rollout-*.jsonl`; the index now only fills in sessions whose transcript wasn't read. Usage, prompts, tool calls, and commands are keyed by response, item, and call ID, so a forked session's copied lines count once.
+  - `agents/opencode.rs` reads `session_v2`, `session_message`, and `session_part`. Subagents' sessions (`parent_id` set) count toward tools, commands, and tokens, but their user messages are the parent agent's task, so they aren't scored as prompts. Tokens come from assistant messages; the session row's totals are a little higher (a call that writes the title, probably), and aren't used.
+  - Models without a listed price are named when they're OpenAI's (`GPT-6-Luna`), else "Other models". When nothing was priced, the token card says "not priced" instead of "$0.00" and lists models by tokens; per-session and per-prompt averages only count agents with priced responses.
+  - Also 2026-12-11, from Codex's source: archived sessions (`archived_sessions/`, flat) and compressed transcripts (`rollout-*.jsonl.zst`, plain zstd, written for any rollout untouched for 7 days, archived or not) are read, decompressed with `ruzstd`. When a session is resumed Codex decompresses it again, so if both copies exist the plain one wins, and transcripts are matched to the index without `.zst`, since its `rollout_path` may still name the `.jsonl`. Checked by compressing a copy of the real session: the same counts.
+  - Not yet for Codex or opencode (not seen in the sample sessions): interruptions, denials, compactions, subagents in Codex, and older formats (Codex's `user_message` events, opencode's `session`/`message`/`part` tables and JSON storage).
+- Waiting on data (checked 2026-12-11): Gemini CLI, Cursor, and Copilot CLI had no logs to check the formats against.
 
 ---
 
@@ -299,12 +314,26 @@ The key boundary: **`stats` knows nothing about rendering, and `render` knows no
 
 | Agent | Where | Status |
 |---|---|---|
-| Claude Code | `~/.claude/projects/<encoded cwd>/<session>.jsonl`, subagents in `<session>/subagents/*.jsonl` | Verified 2026-12-10 on the dev machine: 297 files (222 subagent), 381 MB |
-| Codex CLI | `$CODEX_HOME/sessions/YYYY/MM/DD/rollout-*.jsonl` (default `~/.codex`) | To verify: the folder exists on the dev machine but is empty |
-| Gemini CLI | `~/.gemini/tmp/<project hash>/` | To verify |
-| Cursor | the editor's SQLite state database | To verify; token usage may not be stored locally |
-| Copilot CLI | under `~/.config/github-copilot` or similar | To verify |
+| Claude Code | `~/.claude/projects/<encoded cwd>/<session>.jsonl`, subagents in `<session>/subagents/*.jsonl` and workflow agents in `<session>/subagents/workflows/<run>/*.jsonl` | Read since M8. Verified 2026-12-10 against real logs |
+| Codex CLI | `$CODEX_HOME/sessions/YYYY/MM/DD/rollout-*.jsonl` (default `~/.codex`), indexed in `$CODEX_HOME/state_<n>.sqlite` | Read since M11. Transcripts verified 2026-12-11 on Codex 0.162; the index (sessions, model, total tokens) covers sessions whose transcripts are gone. `thread_history_1.sqlite` only indexes into the rollouts |
+| opencode | `$XDG_DATA_HOME/opencode/opencode.db` (default `~/.local/share`): `session_v2`, `session_message`, `session_part` | Read since M11, verified 2026-12-11 on opencode 2.5.1. The older `session`, `message`, `part` tables were empty |
+| Gemini CLI | `~/.gemini/tmp/<project hash>/chats/` (per its docs) | To verify |
+| Cursor | the editor's SQLite state database (`state.vscdb`); staff on the forum also mention `~/.cursor/projects/<workspace>/agent-transcripts/` | To verify; token usage may not be stored locally |
+| Copilot CLI | `~/.copilot/session-state/<session id>/` and a SQLite `~/.copilot/session-store.db` (per GitHub's docs; `$COPILOT_HOME` moves them) | To verify |
 | Aider | `.aider.chat.history.md` in each repo | Not discoverable without scanning repos; `--file` only |
+
+### How long each agent keeps its logs
+
+Checked 2026-12-11 in each tool's docs, and for Codex and opencode in the installed programs. When an agent's logs no longer reach the start of the year, every agent card and Notes say so, with the setting that keeps a year (`AgentReport::retention`, one entry per agent).
+
+| Agent | Keeps | To keep a year |
+|---|---|---|
+| Claude Code | 30 days by default (`cleanupPeriodDays`, minimum 1; `0` fails validation). Deleted in a sweep after a session starts | `"cleanupPeriodDays": 400` in `~/.claude/settings.json` |
+| Gemini CLI | 30 days by default (`general.sessionRetention`: `enabled` true, `maxAge` `"30d"`, optional `maxCount`, `minRetention` `"1d"`) | `"general": {"sessionRetention": {"maxAge": "400d"}}` in `~/.gemini/settings.json` (to verify when it's read) |
+| Codex CLI | Everything: 0.162 has no retention setting. It compresses rollouts untouched for a week to `rollout-*.jsonl.zst`, which bangbang reads | |
+| opencode | Everything: 2.5.1 has no retention setting or cleanup | |
+| Copilot CLI | Everything locally: the docs only describe deleting by hand (`/session`). Sessions sync to GitHub unless `remoteExport` is `false` | |
+| Cursor | No automatic expiry, according to staff on the forum, though updates have lost history | |
 
 Claude Code facts seen on 2026-12-10 (the format changes often, so parse leniently):
 - Many line types: `user`, `assistant`, `system`, `attachment`, `api-request`, `ai-title`, `mode`, `permission-mode`, and more. Unknown types are skipped.
@@ -342,12 +371,12 @@ pub struct Usage { pub at: Timestamp, pub model: String, pub input: u64, pub out
 ### Deck
 Intro (you and your agents) → shell cards → agent cards → crossover cards → robot uprising → personality → outro. `--only` removes one side; the crossover cards need both.
 
-- **Agent intro:** sessions, hours with an agent, prompts typed, agents and models used, longest session.
-- **Tokens & cost:** tokens by kind, dollars by model.
+- **Agent intro:** sessions, time with the agent, prompts typed, subagents, longest session, busiest hour, favorite model, and the agent-side counters (apologies and "You're absolutely right", as counts).
+- **Tokens & cost:** tokens by kind, dollars by model, per session and per prompt.
 - **The agent's toolbox:** tool calls by tool (Read, Edit, Bash, …), subagents launched, compactions.
 - **The agent's top commands:** programs and subcommands it ran, through the same `cmdparse`.
-- **Crossover:** "You typed `git` 425 times; your agent ran it 1,900 times"; who made more of the commits; the two heatmaps overlaid.
-- **Agent-side counters:** apologies and "You're absolutely right", as counts.
+- **You vs. your agent:** over the span the agent's logs cover, the programs you both ran as a share of each side's work, and who made more of the commits.
+- **Pair programming:** the two weekday × hour heatmaps overlaid: hours you worked, hours it worked, hours you both did.
 
 ### Robot uprising
 - Computed locally from typed prompts only, with word lists in `assets/uprising.toml` (English plus a few common languages: gracias, merci, danke, bitte, por favor…).

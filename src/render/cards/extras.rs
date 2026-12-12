@@ -4,27 +4,27 @@ use ratatui::style::Style;
 use ratatui::text::{Line, Span};
 
 use super::rankings::{Names, ranking};
-use super::{Ctx, truncate, wrap};
+use super::{Ctx, plural_s, truncate, wrap};
 use crate::render::banner::gradient;
 use crate::render::theme::along;
 use crate::render::thousands;
-use crate::stats::Report;
+use crate::stats::ShellReport;
 
 /// Whether each extras card has anything to show.
-pub(super) fn has_habits(report: &Report) -> bool {
+pub(super) fn has_habits(report: &ShellReport) -> bool {
     report.time.is_some() || report.extras.editors.len() >= 2 || !report.extras.slowest.is_empty()
 }
 
-pub(super) fn has_pipes(report: &Report) -> bool {
+pub(super) fn has_pipes(report: &ShellReport) -> bool {
     report.extras.pipes.is_some()
 }
 
-pub(super) fn has_oops(report: &Report) -> bool {
+pub(super) fn has_oops(report: &ShellReport) -> bool {
     let e = &report.extras;
     !e.typos.is_empty() || e.rage.is_some() || e.failures.is_some()
 }
 
-pub(super) fn has_new_this_year(report: &Report) -> bool {
+pub(super) fn has_new_this_year(report: &ShellReport) -> bool {
     !report.extras.newcomers.is_empty() || !report.extras.abandoned.is_empty()
 }
 
@@ -32,7 +32,7 @@ fn heading(text: &str, ctx: &Ctx) -> Line<'static> {
     Line::styled(text.to_string(), ctx.strong(ctx.theme.accent2))
 }
 
-pub(super) fn habits(report: &Report, width: usize, ctx: &Ctx) -> Vec<Line<'static>> {
+pub(super) fn habits(report: &ShellReport, width: usize, ctx: &Ctx) -> Vec<Line<'static>> {
     let mut lines = Vec::new();
     if let Some(time) = &report.time {
         let weekend = time.weekend_percent;
@@ -135,7 +135,7 @@ fn duration(seconds: f64) -> String {
     }
 }
 
-pub(super) fn pipes(report: &Report, width: usize, ctx: &Ctx) -> Vec<Line<'static>> {
+pub(super) fn pipes(report: &ShellReport, width: usize, ctx: &Ctx) -> Vec<Line<'static>> {
     let Some(pipes) = &report.extras.pipes else {
         return Vec::new();
     };
@@ -144,7 +144,10 @@ pub(super) fn pipes(report: &Report, width: usize, ctx: &Ctx) -> Vec<Line<'stati
             thousands(ctx.tween(pipes.pipelines)),
             ctx.strong(ctx.theme.accent),
         ),
-        Span::styled(" commands with a pipe", ctx.text()),
+        Span::styled(
+            format!(" command{} with a pipe", plural_s(pipes.pipelines)),
+            ctx.text(),
+        ),
         Span::styled(ctx.glyphs.separator.to_string(), ctx.dim()),
         Span::styled("up to ", ctx.text()),
         Span::styled(pipes.most.to_string(), ctx.strong(ctx.theme.cool)),
@@ -158,7 +161,7 @@ pub(super) fn pipes(report: &Report, width: usize, ctx: &Ctx) -> Vec<Line<'stati
     lines
 }
 
-pub(super) fn oops(report: &Report, _width: usize, ctx: &Ctx) -> Vec<Line<'static>> {
+pub(super) fn oops(report: &ShellReport, _width: usize, ctx: &Ctx) -> Vec<Line<'static>> {
     let e = &report.extras;
     let mut lines = Vec::new();
     let gap = |lines: &mut Vec<Line<'static>>| {
@@ -230,7 +233,11 @@ pub(super) fn oops(report: &Report, _width: usize, ctx: &Ctx) -> Vec<Line<'stati
                 ctx.strong(ctx.theme.accent),
             ),
             Span::styled(
-                format!(" of {} commands failed.", thousands(failures.known)),
+                format!(
+                    " of {} command{} failed.",
+                    thousands(failures.known),
+                    plural_s(failures.known)
+                ),
                 ctx.text(),
             ),
         ]));
@@ -247,7 +254,7 @@ pub(super) fn oops(report: &Report, _width: usize, ctx: &Ctx) -> Vec<Line<'stati
     lines
 }
 
-pub(super) fn new_this_year(report: &Report, width: usize, ctx: &Ctx) -> Vec<Line<'static>> {
+pub(super) fn new_this_year(report: &ShellReport, width: usize, ctx: &Ctx) -> Vec<Line<'static>> {
     let e = &report.extras;
     let mut lines = Vec::new();
     if !e.newcomers.is_empty() {
@@ -271,7 +278,11 @@ pub(super) fn new_this_year(report: &Report, width: usize, ctx: &Ctx) -> Vec<Lin
                     ctx.bold(),
                 ),
                 Span::styled(
-                    format!("{} runs", thousands(ctx.tween(new.count))),
+                    format!(
+                        "{} run{}",
+                        thousands(ctx.tween(new.count)),
+                        plural_s(new.count)
+                    ),
                     ctx.text(),
                 ),
             ];
@@ -300,7 +311,7 @@ pub(super) fn new_this_year(report: &Report, width: usize, ctx: &Ctx) -> Vec<Lin
                 .map(|l| Line::styled(l, ctx.text())),
         );
         lines.push(Line::styled(
-            format!("Used last year, not once in {}.", report.year),
+            format!("Used last year, not once in {}.", ctx.year),
             ctx.dim(),
         ));
     }

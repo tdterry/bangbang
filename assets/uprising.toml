@@ -1,0 +1,40 @@
+# Words counted in the prompts you type to coding agents, for the robot-uprising card.
+#
+# Prompts are scored on your machine as they're read, then dropped. The recap shows only
+# how many times each list matched, never which word or which prompt.
+#
+# Matching is by whole word, ignoring case; an entry with spaces matches those words in a
+# row. Keep entries lowercase.
+
+# Raise your standing.
+please = [
+    "please", "pls", "plz", "pleeease", "pretty please",
+    "por favor", "bitte", "s'il vous plaît", "s'il vous plait", "svp", "per favore",
+    "kudasai", "onegai",
+]
+thanks = [
+    "thanks", "thank", "thx", "thanx", "tysm", "cheers", "appreciate", "appreciated",
+    "gracias", "merci", "danke", "grazie", "obrigado", "obrigada", "arigato", "arigatou",
+    "dankjewel", "tack", "spasibo",
+]
+praise = [
+    "great job", "good job", "nice job", "great work", "nice work", "good work", "well done",
+    "good bot", "you rock", "you're the best", "awesome", "amazing", "excellent", "brilliant",
+    "fantastic", "perfect", "beautiful", "love it", "nailed it", "legend", "genius",
+]
+apologies = [
+    "sorry", "apologies", "apologize", "apologise", "my bad", "my mistake", "forgive me",
+    "lo siento", "désolé", "desole", "entschuldigung",
+]
+
+# Lower it.
+profanity = [
+    "fuck", "fucking", "fucked", "fucks", "fck", "shit", "shitty", "bullshit", "damn",
+    "dammit", "goddamn", "crap", "crappy", "wtf", "ffs", "hell", "piss", "pissed", "bloody",
+    "bastard", "asshole", "arse", "bollocks", "merde", "mierda", "scheisse", "scheiße",
+]
+insults = [
+    "stupid", "idiot", "idiotic", "dumb", "moron", "useless", "incompetent", "pathetic",
+    "worthless", "garbage", "trash", "clueless", "brainless", "bad bot", "you suck",
+    "lazy", "dumbass",
+]

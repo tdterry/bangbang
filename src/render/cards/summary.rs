@@ -1,40 +1,141 @@
 //! Cards that frame the recap: the intro, your personality, the outro, and notes.
 
+use jiff::tz::TimeZone;
 use ratatui::style::Modifier;
 use ratatui::text::{Line, Span};
 
-use super::{Ctx, truncate, wrap};
+use super::{Ctx, plural_s, truncate, wrap};
+use crate::agents::AgentReport;
 use crate::render::banner::{self, gradient};
-use crate::render::thousands;
-use crate::stats::Report;
+use crate::render::{compact, dollars, thousands};
+use crate::stats::{Report, ShellReport};
 
 pub(super) fn intro(report: &Report, width: usize, ctx: &Ctx) -> Vec<Line<'static>> {
     let mut lines = banner::lines(report.year, width, ctx);
     lines.push(Line::default());
-    if report.totals.commands == 0 {
-        lines.push(Line::styled(
-            format!(
-                "No commands found for {}. Try another year with --year.",
-                report.year
-            ),
-            ctx.text(),
-        ));
-        return lines;
+    // One row per source: name, where it lives, how much it held.
+    let mut rows: Vec<(String, String, String)> = Vec::new();
+
+    if let Some(shell) = &report.shell {
+        if shell.totals.commands == 0 {
+            lines.push(Line::styled(
+                format!(
+                    "No shell commands found for {}. Try another year with --year.",
+                    report.year
+                ),
+                ctx.text(),
+            ));
+        } else {
+            lines.extend(shell_totals(shell, ctx));
+        }
+        rows.extend(shell.sources.iter().filter(|s| s.commands > 0).map(|s| {
+            (
+                s.shell.name().to_string(),
+                s.path.clone(),
+                format!("{} command{}", thousands(s.commands), plural_s(s.commands)),
+            )
+        }));
     }
 
-    lines.push(Line::from(vec![
+    if let Some(agents) = &report.agents {
+        if report.shell.is_some() {
+            lines.push(Line::default());
+        }
+        lines.extend(agent_totals(agents, ctx));
+        rows.extend(agents.sources.iter().map(|s| {
+            (
+                s.agent.name().to_string(),
+                s.path.clone(),
+                format!(
+                    "{} session{}",
+                    thousands(s.sessions),
+                    if s.sessions == 1 { "" } else { "s" }
+                ),
+            )
+        }));
+    }
+
+    let name_width = rows.iter().map(|r| r.0.len()).max().unwrap_or(0);
+    for (name, path, amount) in rows {
+        let text = format!("{name:<name_width$}  {path}  {amount}");
+        lines.push(Line::styled(truncate(&text, width, ctx.glyphs), ctx.dim()));
+    }
+    lines
+}
+
+/// Sessions and prompts; tokens and what they'd cost.
+fn agent_totals(agents: &AgentReport, ctx: &Ctx) -> Vec<Line<'static>> {
+    let separator = || Span::styled(ctx.glyphs.separator.to_string(), ctx.dim());
+    let mut first = vec![
+        Span::styled(
+            thousands(ctx.tween(agents.sessions)),
+            ctx.strong(ctx.theme.accent2),
+        ),
+        Span::styled(
+            format!(" coding-agent session{}", plural_s(agents.sessions)),
+            ctx.text(),
+        ),
+    ];
+    if agents.prompts.prompts > 0 {
+        first.extend([
+            separator(),
+            Span::styled(
+                thousands(ctx.tween(agents.prompts.prompts)),
+                ctx.strong(ctx.theme.accent2),
+            ),
+            Span::styled(
+                format!(" prompt{}", plural_s(agents.prompts.prompts)),
+                ctx.text(),
+            ),
+        ]);
+    }
+    let mut lines = vec![Line::from(first)];
+    let tokens = agents.tokens.total();
+    if tokens > 0 {
+        let mut second = vec![
+            Span::styled(
+                compact(ctx.tween(tokens as usize) as u64),
+                ctx.strong(ctx.theme.cool),
+            ),
+            Span::styled(" tokens", ctx.text()),
+        ];
+        if agents.cost.usd > 0.0 {
+            let cents = ctx.tween((agents.cost.usd * 100.0).round() as usize);
+            second.extend([
+                separator(),
+                Span::styled(dollars(cents as f64 / 100.0), ctx.strong(ctx.theme.accent)),
+                Span::styled(" at API list prices", ctx.text()),
+            ]);
+        }
+        lines.push(Line::from(second));
+    }
+    lines
+}
+
+/// Commands, programs, and the span of dates they cover.
+fn shell_totals(report: &ShellReport, ctx: &Ctx) -> Vec<Line<'static>> {
+    let mut lines = vec![Line::from(vec![
         Span::styled(
             thousands(ctx.tween(report.totals.commands)),
             ctx.strong(ctx.theme.accent),
         ),
-        Span::styled(" commands", ctx.text()),
+        Span::styled(
+            format!(" command{}", plural_s(report.totals.commands)),
+            ctx.text(),
+        ),
         Span::styled(ctx.glyphs.separator.to_string(), ctx.dim()),
         Span::styled(
             thousands(ctx.tween(report.totals.distinct_programs)),
             ctx.strong(ctx.theme.cool),
         ),
-        Span::styled(" different programs", ctx.text()),
-    ]));
+        Span::styled(
+            format!(
+                " different program{}",
+                plural_s(report.totals.distinct_programs)
+            ),
+            ctx.text(),
+        ),
+    ])];
     if let (Some(first), Some(last)) = (report.first_command, report.last_command) {
         let day = |t: jiff::Timestamp| {
             t.to_zoned_datetime(ctx.tz.clone())
@@ -46,21 +147,10 @@ pub(super) fn intro(report: &Report, width: usize, ctx: &Ctx) -> Vec<Line<'stati
             ctx.dim(),
         ));
     }
-    let used: Vec<_> = report.sources.iter().filter(|s| s.commands > 0).collect();
-    let shell_width = used.iter().map(|s| s.shell.name().len()).max().unwrap_or(0);
-    for source in used {
-        let text = format!(
-            "{:<shell_width$}  {}  {} commands",
-            source.shell.name(),
-            source.path,
-            thousands(source.commands)
-        );
-        lines.push(Line::styled(truncate(&text, width, ctx.glyphs), ctx.dim()));
-    }
     lines
 }
 
-pub(super) fn personality(report: &Report, width: usize, ctx: &Ctx) -> Vec<Line<'static>> {
+pub(super) fn personality(report: &ShellReport, width: usize, ctx: &Ctx) -> Vec<Line<'static>> {
     let Some(p) = &report.personality else {
         return Vec::new();
     };
@@ -108,51 +198,43 @@ pub(super) fn personality(report: &Report, width: usize, ctx: &Ctx) -> Vec<Line<
 }
 
 pub(super) fn outro(report: &Report, width: usize, ctx: &Ctx) -> Vec<Line<'static>> {
-    let mut rows: Vec<(&str, String)> = vec![(
-        "Commands",
-        format!(
-            "{} ({} programs)",
-            thousands(report.totals.commands),
-            thousands(report.totals.distinct_programs)
-        ),
-    )];
-    if let Some(top) = report.top_programs.first() {
+    let shell = report.shell.as_ref().filter(|s| s.totals.commands > 0);
+    let mut rows = shell.map(shell_rows).unwrap_or_default();
+    if let Some(agents) = report.agents.as_ref().filter(|a| a.sessions > 0) {
         rows.push((
-            "#1 command",
-            format!("{} ({})", top.name, thousands(top.count)),
-        ));
-    }
-    if let Some(p) = &report.personality {
-        rows.push(("Personality", p.title.clone()));
-    }
-    if let Some(time) = &report.time {
-        rows.push(("Rhythm", time.rhythm.title.to_string()));
-        rows.push((
-            "Peak month",
-            jiff::civil::date(report.year, time.peak_month as i8, 1)
-                .strftime("%B")
-                .to_string(),
-        ));
-        rows.push((
-            "Longest streak",
+            "Agent sessions",
             format!(
-                "{} day{}",
-                time.longest_streak.days,
-                if time.longest_streak.days == 1 {
-                    ""
-                } else {
-                    "s"
-                }
+                "{} ({})",
+                thousands(agents.sessions),
+                super::agents::duration((agents.active_hours * 60.0).round() as usize)
             ),
         ));
+        if let Some(u) = &agents.uprising {
+            rows.push((
+                "Robot uprising",
+                format!("{} in line", super::agents::ordinal(u.position)),
+            ));
+        }
+        if agents.tokens.total() > 0 {
+            let tokens = compact(agents.tokens.total());
+            rows.push((
+                "Agent tokens",
+                if super::agents::any_priced(agents) {
+                    format!("{tokens} ({})", dollars(agents.cost.usd))
+                } else {
+                    tokens
+                },
+            ));
+        }
     }
+    let headline = match (shell.is_some(), report.agents.is_some()) {
+        (true, true) => format!("That was your {} in the shell, with help.", ctx.year),
+        (true, false) => format!("That was your {} in the shell.", ctx.year),
+        _ => format!("That was your {} with coding agents.", ctx.year),
+    };
 
     let mut lines = vec![
-        Line::from(gradient(
-            &format!("That was your {} in the shell.", report.year),
-            &ctx.theme.title,
-            true,
-        )),
+        Line::from(gradient(&headline, &ctx.theme.title, true)),
         Line::default(),
     ];
     let label_width = rows.iter().map(|(l, _)| l.len()).max().unwrap_or(0);
@@ -172,6 +254,51 @@ pub(super) fn outro(report: &Report, width: usize, ctx: &Ctx) -> Vec<Line<'stati
         Span::styled("   same time next year?", ctx.dim()),
     ]));
     lines
+}
+
+/// The outro's shell rows: commands, #1 command, personality, rhythm, and so on.
+fn shell_rows(report: &ShellReport) -> Vec<(&'static str, String)> {
+    let mut rows: Vec<(&str, String)> = vec![(
+        "Commands",
+        format!(
+            "{} ({} program{})",
+            thousands(report.totals.commands),
+            thousands(report.totals.distinct_programs),
+            plural_s(report.totals.distinct_programs)
+        ),
+    )];
+    if let Some(top) = report.top_programs.first() {
+        rows.push((
+            "#1 command",
+            format!("{} ({})", top.name, thousands(top.count)),
+        ));
+    }
+    if let Some(p) = &report.personality {
+        rows.push(("Personality", p.title.clone()));
+    }
+    if let Some(time) = &report.time {
+        rows.push(("Rhythm", time.rhythm.title.to_string()));
+        rows.push((
+            "Peak month",
+            jiff::civil::date(2000, time.peak_month as i8, 1)
+                .strftime("%B")
+                .to_string(),
+        ));
+        rows.push((
+            "Longest streak",
+            format!(
+                "{} day{}",
+                time.longest_streak.days,
+                if time.longest_streak.days == 1 {
+                    ""
+                } else {
+                    "s"
+                }
+            ),
+        ));
+    }
+
+    rows
 }
 
 /// How to start recording timestamps, for each source that can lack them.
@@ -200,7 +327,67 @@ fn count(n: usize, one: &str, many: &str) -> String {
 }
 
 /// Explanations of anything that was left out or estimated.
-pub fn notes(report: &Report) -> Vec<String> {
+/// Fine print for the Notes card: how the numbers were counted and what they leave out.
+/// Dates are shown in `tz`.
+pub fn notes(report: &Report, tz: &TimeZone) -> Vec<String> {
+    let mut notes = report
+        .shell
+        .as_ref()
+        .map(|shell| shell_notes(shell, report.year))
+        .unwrap_or_default();
+    if let Some(agents) = &report.agents {
+        notes.extend(agent_notes(agents, report.year, tz));
+    }
+    notes
+}
+
+fn agent_notes(agents: &AgentReport, year: i16, tz: &TimeZone) -> Vec<String> {
+    let mut notes = Vec::new();
+    for r in &agents.retention {
+        let (why, how) = super::agents::retention_note(r, year, tz);
+        notes.push(format!("{why} {}", how.concat()));
+    }
+    if agents.cost.usd > 0.0 {
+        let as_of = agents
+            .cost
+            .as_of
+            .parse::<jiff::civil::Date>()
+            .map(|d| d.strftime("%b %-d, %Y").to_string())
+            .unwrap_or_else(|_| agents.cost.as_of.clone());
+        notes.push(format!(
+            "Dollar amounts are what the tokens would cost at Anthropic's API list prices as of {as_of}. Subscriptions and discounts aren't taken into account."
+        ));
+    }
+    if agents.cost.unpriced_responses > 0 {
+        notes.push(format!(
+            "{} from models without a listed price: their tokens are counted, their cost isn't.",
+            count(
+                agents.cost.unpriced_responses,
+                "response came",
+                "responses came"
+            )
+        ));
+    }
+    if agents.tokens.not_itemized > 0 {
+        notes.push(format!(
+            "{} tokens from Codex are counted, not priced: Codex records one total a session, and input, cached input, and output are priced differently.",
+            compact(agents.tokens.not_itemized)
+        ));
+    }
+    if agents.cost.standard_speed_responses > 0 {
+        notes.push(format!(
+            "{} priced at the standard rate, for lack of a listed fast-mode price.",
+            count(
+                agents.cost.standard_speed_responses,
+                "fast-mode response is",
+                "fast-mode responses are"
+            )
+        ));
+    }
+    notes
+}
+
+fn shell_notes(report: &ShellReport, year: i16) -> Vec<String> {
     let q = &report.data_quality;
     let mut notes = Vec::new();
     if q.undated_included > 0 {
@@ -218,7 +405,7 @@ pub fn notes(report: &Report) -> Vec<String> {
             } else {
                 "they all count"
             },
-            report.year
+            year
         ));
         notes.extend(
             TIMESTAMP_TIPS
@@ -244,7 +431,7 @@ pub fn notes(report: &Report) -> Vec<String> {
 
 pub(super) fn notes_card(report: &Report, width: usize, ctx: &Ctx) -> Vec<Line<'static>> {
     let bullet = if ctx.glyphs.ascii { "- " } else { "· " };
-    notes(report)
+    notes(report, ctx.tz)
         .iter()
         .flat_map(|note| {
             wrap(note, width.saturating_sub(2))

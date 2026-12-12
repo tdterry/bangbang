@@ -3,11 +3,11 @@
 use ratatui::style::Style;
 use ratatui::text::{Line, Span};
 
-use super::{Ctx, hour_label};
+use super::{Ctx, hour_label, plural_s};
 use crate::render::banner::{figlet, gradient};
 use crate::render::theme::along;
 use crate::render::thousands;
-use crate::stats::{Report, TimeStats};
+use crate::stats::{ShellReport, TimeStats};
 
 const WEEKDAYS: [&str; 7] = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
 const WEEKDAY_NAMES: [&str; 7] = [
@@ -37,12 +37,12 @@ const MONTH_NAMES: [&str; 12] = [
     "December",
 ];
 
-fn time(report: &Report) -> Option<&TimeStats> {
+fn time(report: &ShellReport) -> Option<&TimeStats> {
     report.time.as_ref()
 }
 
 /// The weekday × hour heatmap, then your rhythm.
-pub(super) fn when_you_type(report: &Report, width: usize, ctx: &Ctx) -> Vec<Line<'static>> {
+pub(super) fn when_you_type(report: &ShellReport, width: usize, ctx: &Ctx) -> Vec<Line<'static>> {
     let Some(time) = time(report) else {
         return Vec::new();
     };
@@ -120,7 +120,7 @@ pub(super) fn when_you_type(report: &Report, width: usize, ctx: &Ctx) -> Vec<Lin
 }
 
 /// Months as a column chart, rising as the card appears.
-pub(super) fn your_year(report: &Report, width: usize, ctx: &Ctx) -> Vec<Line<'static>> {
+pub(super) fn your_year(report: &ShellReport, width: usize, ctx: &Ctx) -> Vec<Line<'static>> {
     const ROWS: usize = 4;
     let Some(time) = time(report) else {
         return Vec::new();
@@ -166,7 +166,11 @@ pub(super) fn your_year(report: &Report, width: usize, ctx: &Ctx) -> Vec<Line<'s
         Span::styled("Peak month: ", ctx.text()),
         Span::styled(MONTH_NAMES[peak], ctx.strong(ctx.theme.accent)),
         Span::styled(
-            format!(", {} commands.", thousands(ctx.tween(time.by_month[peak]))),
+            format!(
+                ", {} command{}.",
+                thousands(ctx.tween(time.by_month[peak])),
+                plural_s(time.by_month[peak])
+            ),
             ctx.text(),
         ),
     ]));
@@ -174,7 +178,7 @@ pub(super) fn your_year(report: &Report, width: usize, ctx: &Ctx) -> Vec<Line<'s
 }
 
 /// Your busiest day in big letters, then your longest streak as a row of days.
-pub(super) fn big_days(report: &Report, width: usize, ctx: &Ctx) -> Vec<Line<'static>> {
+pub(super) fn big_days(report: &ShellReport, width: usize, ctx: &Ctx) -> Vec<Line<'static>> {
     let Some(time) = time(report) else {
         return Vec::new();
     };
@@ -207,7 +211,10 @@ pub(super) fn big_days(report: &Report, width: usize, ctx: &Ctx) -> Vec<Line<'st
             thousands(ctx.tween(busiest.commands)),
             ctx.strong(ctx.theme.accent),
         ),
-        Span::styled(" commands", ctx.text()),
+        Span::styled(
+            format!(" command{}", plural_s(busiest.commands)),
+            ctx.text(),
+        ),
         Span::styled(
             if programs.is_empty() {
                 String::new()
@@ -267,7 +274,14 @@ pub(super) fn big_days(report: &Report, width: usize, ctx: &Ctx) -> Vec<Line<'st
             thousands(ctx.tween(time.active_days)),
             ctx.strong(ctx.theme.accent),
         ),
-        Span::styled(" different days.", ctx.text()),
+        Span::styled(
+            if time.active_days == 1 {
+                " day."
+            } else {
+                " different days."
+            },
+            ctx.text(),
+        ),
     ]));
     lines
 }

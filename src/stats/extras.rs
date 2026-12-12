@@ -9,7 +9,7 @@ use serde::Serialize;
 use super::{Counted, Options, Ranked, category_of, percent, rank};
 use crate::cmdparse::{self, Dialect, SimpleCommand};
 
-#[derive(Debug, Default, Serialize)]
+#[derive(Debug, Clone, Default, Serialize)]
 pub struct Extras {
     pub pipes: Option<Pipes>,
     /// Programs typed rarely, one keystroke away from one you use a lot.
@@ -28,7 +28,7 @@ pub struct Extras {
     pub editors: Vec<Ranked>,
 }
 
-#[derive(Debug, Serialize)]
+#[derive(Debug, Clone, Serialize)]
 pub struct Pipes {
     /// Commands with at least one pipe.
     pub pipelines: usize,
@@ -38,14 +38,14 @@ pub struct Pipes {
     pub into: Vec<Ranked>,
 }
 
-#[derive(Debug, Serialize, PartialEq)]
+#[derive(Debug, Clone, Serialize, PartialEq)]
 pub struct Typo {
     pub typed: String,
     pub meant: String,
     pub count: usize,
 }
 
-#[derive(Debug, Serialize)]
+#[derive(Debug, Clone, Serialize)]
 pub struct Rage {
     /// Bursts of three or more identical commands within a minute of each other.
     pub bursts: usize,
@@ -56,7 +56,7 @@ pub struct Rage {
     pub top: Vec<Ranked>,
 }
 
-#[derive(Debug, Serialize)]
+#[derive(Debug, Clone, Serialize)]
 pub struct Failures {
     /// Commands whose exit code is known.
     pub known: usize,
@@ -67,14 +67,14 @@ pub struct Failures {
     pub most_failed: Vec<Ranked>,
 }
 
-#[derive(Debug, Serialize)]
+#[derive(Debug, Clone, Serialize)]
 pub struct Slow {
     /// Program and subcommand, never the full command line.
     pub command: String,
     pub seconds: f64,
 }
 
-#[derive(Debug, Serialize)]
+#[derive(Debug, Clone, Serialize)]
 pub struct Newcomer {
     pub name: String,
     pub count: usize,
@@ -544,6 +544,7 @@ mod tests {
             top: 10,
             home: None,
             command_exists: exists,
+            window: None,
         }
     }
 
