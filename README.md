@@ -116,7 +116,7 @@ Releases are built by [dist](https://opensource.axo.dev/cargo-dist/) (`brew inst
 
 1. Check [`assets/pricing.toml`](assets/pricing.toml) against its source page; update the prices and `as_of` if they've changed.
 2. Bump `version` in `Cargo.toml` and commit.
-3. Tag and push: `git tag v0.1.0 && git push origin v0.1.0`.
+3. Tag and push: `git tag vX.Y.Z && git push origin vX.Y.Z`, with the new version.
 4. The release workflow builds every target, then creates a GitHub Release with the archives, installers, MSIs, and checksums.
 
 `dist plan` shows what a release would contain; `dist build --artifacts=local` builds this machine's archive into `target/distrib/`.

@@ -215,19 +215,22 @@ fn agent_cards_say_when_transcripts_were_deleted() {
         line.contains("Claude Code's numbers start ")
             && line.contains(": it keeps 30 days of sessions.")
     };
-    let how = r#"To keep a year, set "cleanupPeriodDays": 400 in ~/.claude/settings.json."#;
+    let how = format!(
+        r#"To keep a year, set "cleanupPeriodDays": 400 in ~{s}.claude{s}settings.json."#,
+        s = std::path::MAIN_SEPARATOR
+    );
     for title in ["YOU AND CLAUDE CODE", "TOKENS & COST"] {
         // One line each, unwrapped.
         let card = titled(title);
         assert!(card.lines().any(why), "{card}");
-        assert!(card.lines().any(|l| l.contains(how)), "{card}");
+        assert!(card.lines().any(|l| l.contains(&how)), "{card}");
     }
     let notes = titled("NOTES")
         .split_whitespace()
         .filter(|w| *w != "│")
         .collect::<Vec<_>>()
         .join(" ");
-    assert!(why(&notes) && notes.contains(how), "{notes}");
+    assert!(why(&notes) && notes.contains(&how), "{notes}");
     assert!(!titled("SEE YOU NEXT YEAR").contains("cleanupPeriodDays"));
 
     // Kept for long enough: nothing to say.
