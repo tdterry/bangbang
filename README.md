@@ -1,10 +1,12 @@
 # bangbang `!!`
 
-Your year in the shell, re-run. `bangbang` reads your shell history and recaps your year: top commands and subcommands, a weekday × hour heatmap, your busiest day and longest streak, your pipes and typos, the tools you picked up and left behind, and your shell personality. If you use a coding agent, it recaps that too, and puts the two of you side by side.
+Your year in the shell, re-run. `bangbang` reads your shell history and recaps your year: top commands and subcommands, a weekday × hour heatmap, your busiest day and longest streak, your pipes and typos, the tools you picked up and left behind, and your shell personality.
 
-![bangbang playing its recap as a slideshow, from the BANGBANG banner through top commands, a weekday × hour heatmap, and habits to the closing summary](docs/demo.gif)
+New in 0.2.0: if you use a coding agent (Claude Code, Codex, or opencode), bangbang recaps that too: your sessions together, the tokens and what they'd cost at API prices, the agent's favorite tools and commands, how the two of you split the work, and your place in line for the robot uprising. See [Coding agents](#coding-agents).
 
-Everything stays on your machine: no network calls, no telemetry. The recap is meant to be shared: it shows counts and program names, never whole command lines or file paths.
+![bangbang playing its recap as a slideshow: the shell cards (top commands, a weekday × hour heatmap, habits), then the coding-agent cards (tokens and cost, the agent's toolbox, you vs. Claude Code, the robot uprising), and the closing summary](docs/demo.gif)
+
+Everything stays on your machine: no network calls, no telemetry. The recap is meant to be shared: it shows counts and program names, never whole command lines, file paths, or prompts.
 
 ## Install
 
